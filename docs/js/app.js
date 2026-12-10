@@ -188,6 +188,20 @@ function stockProductos() {
 /* ---------- Catálogo de labores ---------- */
 const laborTipoDe = (id) => S.d.labores_tipo.find((t) => t.id === id);
 function nombreLabor(l) { return laborTipoDe(l?.labor_tipo_id)?.nombre || l?.tipo || "Labor"; }
+/* Cultivo al que corresponde una labor: el que se sembró con ella, o el que tiene el lote en esa campaña */
+function cultivoDeLabor(l) {
+  const ids = l?.condiciones?.siembra_ids || (l?.condiciones?.siembra_id ? [l.condiciones.siembra_id] : []);
+  const sem = [...new Set(ids.map((id) => S.d.siembras.find((s) => s.id === id)?.cultivo).filter(Boolean))];
+  if (sem.length) return sem.join(" + ");
+  const lo = loteDe(l?.lote_id); if (!lo) return "Sin cultivo";
+  const cs = [...new Set(cultivosCargados(lo, l.sub_id || undefined, l.campana).map((s) => s.cultivo).filter(Boolean))];
+  return cs.join(" + ") || "Sin cultivo";
+}
+/* "20 de Girasol, 19 de Maíz" */
+function usosPorCultivo(ls) {
+  const g = {}; for (const l of ls) { const c = cultivoDeLabor(l); g[c] = (g[c] || 0) + 1; }
+  return Object.entries(g).sort((a, b) => b[1] - a[1]);
+}
 /* Precio del catálogo que rige en una fecha. El primer precio cargado rige desde siempre. */
 function precioCatalogo(t, fecha = hoy()) {
   const ps = (t?.precios || []).filter((p) => p.precio != null).sort((a, b) => (a.desde || "").localeCompare(b.desde || ""));

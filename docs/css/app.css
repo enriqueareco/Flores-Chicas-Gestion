@@ -8,6 +8,9 @@
   --top:52px; --bottom:0px;
   color-scheme:light;
 }
+.solo-movil{display:none}
+label.cp-op{flex-wrap:nowrap;align-items:flex-start}
+label.cp-op>input{flex:none;margin-top:3px}
 @media (prefers-color-scheme:dark){:root{
   --bg:#141A16; --panel:#1B231D; --ink:#E6ECE3; --muted:#9AA89D; --line:#2E3A31;
   --accent:#D9A441; --accent-ink:#1B1406; --sel:#F2C14E; --chip:#253027; --danger:#E07A66; --ok:#7CC48A; --warn:#E3A44A; color-scheme:dark}}
@@ -229,6 +232,7 @@ nav.bottom{display:none}
   .maptools button{padding:7px 9px;font-size:13px}
   .maptools select{max-width:118px;font-size:13px}
   .solo-pc{display:none}
+  .solo-movil{display:flex}
   .visor{grid-template-columns:1fr}
   .it-row{grid-template-columns:1fr 1fr;padding:8px;border:1px solid var(--line);border-radius:6px}
   .it-row .full{grid-column:1/-1}

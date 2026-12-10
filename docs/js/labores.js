@@ -277,6 +277,43 @@ const Labores = {
     });
     abrir();
   },
+  /* Pasa varias labores a otra labor del catálogo (por ejemplo, separar la siembra de maíz de la de girasol).
+     Las que tomaban el precio del catálogo pasan al precio de la labor nueva; las puestas a mano lo conservan. */
+  cambiarTipoMasivo(ids) {
+    const sel = S.d.labores.filter((l) => ids.includes(l.id));
+    const ha = sel.reduce((a, l) => a + (Number(l.superficie_ha) || 0), 0);
+    const porCult = usosPorCultivo(sel).map(([c, n]) => `${n} de ${esc(c)}`).join(", ");
+    const gT = {}; for (const l of sel) gT[nombreLabor(l)] = (gT[nombreLabor(l)] || 0) + 1;
+    const porTipo = Object.entries(gT).sort((a, b) => b[1] - a[1]).map(([n, k]) => `${k} ${esc(n)}`).join(", ");
+    modal(`<h4>Cambiar ${sel.length} labor${sel.length > 1 ? "es" : ""} a otra labor</h4><div class="small muted">${porTipo} · ${porCult} · ${fmt(ha, 1)} ha.</div>
+      <div class="field"><label class="lbl" for="ctT">Pasarlas a</label><select id="ctT">${opcionesCatalogo(null)}</select></div>
+      <div class="small muted" id="ctR"></div>
+      <div class="pie"><button id="mNo">Cancelar</button><button class="primary" id="mOk">Cambiar</button></div>`, (m, close) => {
+      const $ = (q) => m.querySelector(q); $("#mNo").onclick = close;
+      const resumen = () => {
+        const t = laborTipoDe($("#ctT").value); if (!t) { $("#ctR").textContent = ""; return; }
+        const cat = sel.filter((l) => l.costo_estado === "catalogo" || !conPrecio(l)); const man = sel.length - cat.length;
+        const precios = [...new Set(cat.map((l) => { const p = precioCatalogo(t, l.fecha || hoy()); return p ? textoPrecio(p) : "a definir"; }))];
+        const otraCat = sel.filter((l) => (laborTipoDe(l.labor_tipo_id)?.categoria || l.tipo) !== t.categoria).length;
+        $("#ctR").innerHTML = `${otraCat ? `<div class="aviso">Ojo: ${otraCat} de las seleccionadas no ${otraCat > 1 ? "son" : "es"} de ${esc((t.categoria || "").toLowerCase())}. Revisá la selección.</div>` : ""}${cat.length ? `${cat.length === sel.length ? "Quedan" : cat.length === 1 ? "1 queda" : `${cat.length} quedan`} con el precio de «${esc(t.nombre)}»: <b>${precios.join(" / ")}</b>.` : ""}${man ? ` ${man} con precio puesto a mano lo ${man > 1 ? "conservan" : "conserva"}.` : ""}`;
+      };
+      $("#ctT").onchange = () => {
+        if ($("#ctT").value === "__nueva") { $("#ctT").value = ""; Catalogo.form(null, (t) => { $("#ctT").innerHTML = opcionesCatalogo(t.id); resumen(); }); return; }
+        resumen();
+      };
+      $("#mOk").onclick = async () => {
+        const t = laborTipoDe($("#ctT").value); if (!t) { $("#ctT").focus(); return; }
+        const fin = cargando("Guardando…");
+        try {
+          for (const l of sel) {
+            l.labor_tipo_id = t.id; l.tipo = t.categoria || l.tipo;
+            if (l.costo_estado === "catalogo" || !conPrecio(l)) { const p = precioCatalogo(t, l.fecha || hoy()); if (p) { l.costo_ha = p.precio; l.moneda = p.moneda; l.costo_estado = "catalogo"; } else { l.costo_ha = null; l.costo_estado = "a_definir"; } }
+          }
+          await DB.guardarVarios("labores", sel); close(); S.selLab = new Set(); refrescar(); toast(`${sel.length} labor${sel.length > 1 ? "es pasaron" : " pasó"} a «${t.nombre}»`);
+        } catch (e) { toast(e.message, 6000); } finally { fin(); }
+      };
+    });
+  },
   precioMasivo(ids) {
     const sel = S.d.labores.filter((l) => ids.includes(l.id));
     const ha = sel.reduce((a, l) => a + (Number(l.superficie_ha) || 0), 0);
@@ -299,9 +336,11 @@ const Labores = {
 /* ---------- Vista Labores ---------- */
 Vistas.labores = function () {
   const el = document.getElementById("v-labores");
-  const f = S.filtroLab || (S.filtroLab = { lote: "", tipo: "", cont: "", costo: "" });
+  const f = S.filtroLab || (S.filtroLab = { lote: "", tipo: "", cont: "", costo: "", cult: "" });
   S.selLab = S.selLab || new Set();
-  const lista = S.d.labores.filter((l) => l.campana === S.campana && (!f.lote || l.lote_id === f.lote) && (!f.tipo || l.labor_tipo_id === f.tipo) && (!f.cont || (l.contratista || "") === f.cont) && (!f.costo || l.costo_estado === f.costo)).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+  const cultDe = new Map(S.d.labores.filter((l) => l.campana === S.campana).map((l) => [l.id, cultivoDeLabor(l)]));
+  const lista = S.d.labores.filter((l) => l.campana === S.campana && (!f.lote || l.lote_id === f.lote) && (!f.tipo || l.labor_tipo_id === f.tipo) && (!f.cont || (l.contratista || "") === f.cont) && (!f.costo || l.costo_estado === f.costo) && (!f.cult || cultDe.get(l.id) === f.cult)).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+  const cults = [...new Set(cultDe.values())].sort((a, b) => (a === "Sin cultivo") - (b === "Sin cultivo") || a.localeCompare(b));
   const precios = preciosProductos();
   const deCamp = S.d.labores.filter((l) => l.campana === S.campana);
   const aDef = deCamp.filter((l) => !conPrecio(l)).length;
@@ -313,24 +352,27 @@ Vistas.labores = function () {
       <div class="kpi"><span>Costo labores</span><b>${cl.USD || !cl.ARS ? fmtM(cl.USD, "USD") : ""}${cl.ARS ? (cl.USD ? " + " : "") + fmtM(cl.ARS, "ARS") : ""}</b></div><div class="kpi"><span>Costo insumos</span><b>${fmtM(ci, "USD")}</b></div></div>
     <div class="filtros"><div class="field grow" style="min-width:160px"><label class="lbl" for="fL">Lote</label><select id="fL"><option value="">Todos</option>${opcionesLotes(f.lote, false)}</select></div>
       <div class="field"><label class="lbl" for="fT">Labor</label><select id="fT"><option value="">Todas</option>${opciones(S.d.labores_tipo.map((t) => [t.id, t.nombre]).sort((a, b) => a[1].localeCompare(b[1])), f.tipo)}</select></div>
+      <div class="field"><label class="lbl" for="fCu">Cultivo</label><select id="fCu"><option value="">Todos</option>${opciones(cults, f.cult)}</select></div>
       <div class="field"><label class="lbl" for="fC">Contratista</label><select id="fC"><option value="">Todos</option>${opciones(conts, f.cont)}</select></div>
       <div class="field"><label class="lbl" for="fK">Precio</label><select id="fK"><option value="">Todos</option>${opciones([["catalogo", "Del catálogo"], ["acordado", "Puesto a mano"], ["a_definir", "A definir"]], f.costo)}</select></div></div>
-    ${S.selLab.size ? `<div class="row aviso" style="border-color:var(--accent)"><b>${S.selLab.size} seleccionada${S.selLab.size > 1 ? "s" : ""}</b><button class="primary" id="bPM">Poner precio</button><button class="ghost" id="bSN">Quitar selección</button></div>` : ""}
+    ${lista.length ? `<label class="row small solo-movil"><input type="checkbox" id="ckAllM" ${lista.every((l) => S.selLab.has(l.id)) ? "checked" : ""}> Seleccionar las ${lista.length} labores de la lista</label>` : ""}
+    ${S.selLab.size ? `<div class="row aviso" style="border-color:var(--accent)"><b>${S.selLab.size} seleccionada${S.selLab.size > 1 ? "s" : ""}</b><button class="primary" id="bPM">Poner precio</button><button id="bCL">Cambiar labor</button><button class="ghost" id="bSN">Quitar selección</button></div>` : ""}
     ${lista.length ? `<div class="card" style="padding:0"><div class="tablewrap"><table class="t"><tr><th><input type="checkbox" id="ckAll" aria-label="Seleccionar todas" ${lista.every((l) => S.selLab.has(l.id)) ? "checked" : ""}></th><th>Fecha</th><th>Lote</th><th>Labor</th><th class="hide-m">Insumos</th><th class="right">ha</th><th class="right">Precio/ha</th><th class="right hide-m">Total</th></tr>
       ${lista.map((l) => { const c = costoLabor(l, precios); return `<tr class="click" data-l="${l.id}"><td><input type="checkbox" data-ck="${l.id}" ${S.selLab.has(l.id) ? "checked" : ""} aria-label="Seleccionar"></td><td class="num">${fechaAR(l.fecha)}</td><td>${esc(nombreUbic(l.lote_id, l.sub_id))}</td><td>${esc(nombreLabor(l))}${l.contratista ? `<div class="small muted">${esc(l.contratista)}</div>` : ""}</td><td class="small hide-m">${esc(textoInsumos(l)) || "—"}</td><td class="num right">${fmt(l.superficie_ha, 1)}</td><td class="num right">${conPrecio(l) ? fmtM(l.costo_ha, l.moneda, 2) + (l.costo_estado === "acordado" ? '<div class="small muted">a mano</div>' : "") : '<span class="pill warn">a definir</span>'}</td><td class="num right hide-m">${c.labor != null ? fmtM(c.labor, l.moneda) : "—"}</td></tr>`; }).join("")}</table></div></div>
       <div class="small muted">Las labores toman el precio del catálogo. Si alguna quedó "a definir", filtrá por contratista y "a definir", seleccionalas y tocá "Poner precio".</div>`
-      : `<div class="empty">No hay labores${f.lote || f.tipo || f.cont || f.costo ? " con ese filtro" : " en esta campaña"}. Cargalas a mano, dictándolas desde el teléfono o desde una orden de trabajo realizada.</div>`}
+      : `<div class="empty">No hay labores${f.lote || f.tipo || f.cont || f.costo || f.cult ? " con ese filtro" : " en esta campaña"}. Cargalas a mano, dictándolas desde el teléfono o desde una orden de trabajo realizada.</div>`}
   </div>`;
   const $ = (q) => el.querySelector(q);
   $("#bNL").onclick = () => Labores.form(null, f.lote ? { lote_id: f.lote } : {});
   $("#bDic").onclick = () => Labores.dictado();
   el.querySelectorAll("[data-ir]").forEach((b) => (b.onclick = () => irA(b.dataset.ir)));
   $("#bCsv").onclick = () => descargar(`labores_${S.campana.replace("/", "-")}.csv`, csv([["Fecha", "Campaña", "Establecimiento", "Lote", "Sector", "Labor", "Contratista", "ha", "Insumos", "Precio/ha", "Moneda", "Estado precio", "Total labor", "Costo insumos US$", "Notas"], ...lista.map((l) => { const lo = loteDe(l.lote_id); const c = costoLabor(l, precios); return [l.fecha, l.campana, lo?.campo, lo?.nombre, lo ? subsDe(lo, l.sub_id).map((s) => s.nombre).join(" + ") : "", nombreLabor(l), l.contratista, l.superficie_ha, textoInsumos(l), l.costo_ha, l.moneda, { catalogo: "Catálogo", acordado: "A mano" }[l.costo_estado] || "A definir", c.labor, +c.insumosUSD.toFixed(2), l.notas]; })]), "text/csv");
-  ["fL:lote", "fT:tipo", "fC:cont", "fK:costo"].forEach((s) => { const [id, k] = s.split(":"); $("#" + id).onchange = (e) => { f[k] = e.target.value; Vistas.labores(); }; });
+  ["fL:lote", "fT:tipo", "fC:cont", "fK:costo", "fCu:cult"].forEach((s) => { const [id, k] = s.split(":"); $("#" + id).onchange = (e) => { f[k] = e.target.value; Vistas.labores(); }; });
   el.querySelectorAll("[data-l]").forEach((tr) => (tr.onclick = (e) => { if (e.target.matches("input")) return; Labores.form(S.d.labores.find((x) => x.id === tr.dataset.l)); }));
   el.querySelectorAll("[data-ck]").forEach((ck) => (ck.onchange = () => { ck.checked ? S.selLab.add(ck.dataset.ck) : S.selLab.delete(ck.dataset.ck); Vistas.labores(); }));
-  if ($("#ckAll")) $("#ckAll").onchange = (e) => { lista.forEach((l) => (e.target.checked ? S.selLab.add(l.id) : S.selLab.delete(l.id))); Vistas.labores(); };
+  for (const id of ["#ckAll", "#ckAllM"]) if ($(id)) $(id).onchange = (e) => { lista.forEach((l) => (e.target.checked ? S.selLab.add(l.id) : S.selLab.delete(l.id))); Vistas.labores(); };
   if ($("#bPM")) $("#bPM").onclick = () => Labores.precioMasivo([...S.selLab]);
+  if ($("#bCL")) $("#bCL").onclick = () => Labores.cambiarTipoMasivo([...S.selLab]);
   if ($("#bSN")) $("#bSN").onclick = () => { S.selLab = new Set(); Vistas.labores(); };
 };
 
