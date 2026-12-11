@@ -422,15 +422,22 @@ function menuMas() {
 }
 
 /* ============ Cuenta, exportar e importar ============ */
-function menuCuenta() {
+async function menuCuenta() {
   const nube = DB.modo === "nube";
+  let dosPasos = false; if (nube) try { dosPasos = (await Seg.factores()).length > 0; } catch (e) {}
   modal(`<h4>Cuenta y datos</h4>
     <div class="small muted">${nube ? "Conectado como <b>" + esc(DB.usuario?.email) + "</b>" : "Modo prueba: los datos se guardan solo en este navegador. Para usarlo desde el teléfono y compartirlo, completá la configuración de Supabase (ver la guía de instalación)."}</div>
+    ${nube ? `<h2>Seguridad</h2>
+    <div class="row" style="justify-content:space-between"><span class="small">Verificación en dos pasos: ${dosPasos ? '<b style="color:var(--ok)">activada</b>' : '<b style="color:var(--danger)">no activada</b>'}</span>${dosPasos ? '<button class="ghost small" id="cMfaNo">Quitar</button>' : '<button class="primary small" id="cMfa">Activar</button>'}</div>
+    <button id="cClave">Cambiar contraseña</button>` : ""}
+    <h2>Copia de seguridad</h2>
+    <div class="small muted">Baja a esta computadora todos los datos y archivos (fotos de comprobantes, mapas de rinde, prescripciones) en un solo .zip. ${esc(Copia.texto())} Guardala también en un pendrive o disco externo.</div>
     <div class="col">
-      <button id="cExp">Exportar todos los datos (.json)</button>
-      <button id="cImp">Importar datos o el proyecto del mapa anterior…</button>
-      <button id="cGeo">Exportar contornos para QGIS (.geojson)</button>
-      ${nube ? '<button id="cClave">Cambiar contraseña</button><button id="cSalir" class="danger">Cerrar sesión</button>' : ""}
+      <button id="cCopia" class="primary">Descargar copia de seguridad completa (.zip)</button>
+      <button id="cImp">Recuperar desde una copia, o importar datos…</button>
+      <button id="cExp" class="ghost small">Exportar solo los datos (.json)</button>
+      <button id="cGeo" class="ghost small">Exportar contornos para QGIS (.geojson)</button>
+      ${nube ? '<button id="cSalir" class="danger">Cerrar sesión</button>' : ""}
     </div>
     <div class="pie"><button id="mNo">Cerrar</button></div>`, (m, close) => {
     const $ = (q) => m.querySelector(q);
@@ -444,6 +451,9 @@ function menuCuenta() {
       close();
     };
     $("#cImp").onclick = () => { close(); document.getElementById("fProj").click(); };
+    $("#cCopia").onclick = () => { close(); Copia.descargar(); };
+    if ($("#cMfa")) $("#cMfa").onclick = () => { close(); Seg.activar(); };
+    if ($("#cMfaNo")) $("#cMfaNo").onclick = () => { close(); Seg.desactivar(); };
     $("#cGeo").onclick = () => { exportarGeojson(); close(); };
     if (nube) {
       $("#cClave").onclick = () => { close(); pedirClaveNueva(); };
@@ -460,6 +470,7 @@ function pedirClaveNueva() {
 }
 document.getElementById("fProj").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  if (/\.zip$/i.test(f.name)) { await Copia.restaurar(f); return; }
   let j; try { j = JSON.parse(await f.text()); } catch (err) { toast("El archivo no es un JSON válido."); return; }
   if (j.app !== "campo-flores-chicas") { toast("No es un archivo de esta plataforma."); return; }
   let tablas, puntos = j.puntos || {};
@@ -509,7 +520,7 @@ function pantallaIngreso() {
     const $ = (q) => d.querySelector(q);
     $("#fLogin").onsubmit = async (e) => {
       e.preventDefault(); $("#lgErr").textContent = "";
-      try { await DB.entrar($("#lgMail").value.trim(), $("#lgClave").value); d.remove(); res(); } catch (err) { $("#lgErr").textContent = err.message; }
+      try { await DB.entrar($("#lgMail").value.trim(), $("#lgClave").value); d.remove(); if (await Seg.faltaCodigo()) await Seg.pantallaCodigo(); res(); } catch (err) { $("#lgErr").textContent = err.message; }
     };
     $("#lgOlv").onclick = async () => {
       const m = $("#lgMail").value.trim(); if (!m) { $("#lgErr").textContent = "Escribí tu correo y volvé a tocar el botón."; return; }

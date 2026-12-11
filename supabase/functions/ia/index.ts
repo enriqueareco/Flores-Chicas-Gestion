@@ -160,6 +160,16 @@ const TOOL_LABORES = {
   },
 };
 
+/* Nivel de la sesión ("aal1" solo contraseña, "aal2" con código) leído del permiso que manda la app */
+function nivelSesion(req: Request): string {
+  try {
+    const tok = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    let p = tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (p.length % 4) p += "=";
+    return JSON.parse(atob(p)).aal ?? "";
+  } catch (_) { return ""; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -168,6 +178,10 @@ Deno.serve(async (req) => {
     });
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return json({ error: "Iniciá sesión para usar esta función." }, 401);
+    /* Si la cuenta tiene verificación en dos pasos, la sesión tiene que haber puesto el código */
+    if ((user.factors ?? []).some((f: { status: string }) => f.status === "verified") && nivelSesion(req) !== "aal2") {
+      return json({ error: "Falta el código de verificación en dos pasos. Recargá la página e ingresalo." }, 401);
+    }
     const b = await req.json();
 
     if (b.accion === "comprobante") {

@@ -29,6 +29,7 @@ Vistas.cargar = function () {
   if (DB.modo === "nube") {
     DB.sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") pedirClaveNueva(); });
     if (!DB.usuario) await pantallaIngreso();
+    else if (await Seg.faltaCodigo()) await Seg.pantallaCodigo();
   }
   const fin = cargando("Cargando datos…");
   try {
@@ -51,12 +52,14 @@ Vistas.cargar = function () {
   Mapa.init(); Infra.iniciar(); badgeOrdenes(); dibujarLotes(); encuadrar(); render();
   const inicial = location.hash.slice(1) || (matchMedia("(max-width:820px)").matches ? "cargar" : "mapa");
   mostrarVista(inicial);
+  /* En la computadora, recordar la copia de seguridad si pasó más de una semana */
+  if (DB.modo === "nube" && !matchMedia("(max-width:820px)").matches) { const dc = Copia.dias(); if (dc == null || dc >= 7) setTimeout(() => toast(dc == null ? "Todavía no bajaste una copia de seguridad en esta computadora: menú ☰ → Descargar copia de seguridad." : `Hace ${dc} días que no bajás una copia de seguridad: menú ☰ → Descargar copia de seguridad.`, 9000), 2500); }
 
   /* Al volver a la app después de un rato, traer lo que cargaron otros */
   let oculto = 0;
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) { oculto = Date.now(); return; }
     if (DB.modo !== "nube" || Date.now() - oculto < 60000 || document.querySelector(".modal-bg") || S.drawing || S.editing) return;
-    try { await DB.renovar(); await cargarDatos(); dibujarLotes(); Infra.dibujar(); refrescar(); } catch (e) {}
+    try { await DB.renovar(); if (await Seg.faltaCodigo()) await Seg.pantallaCodigo(); await cargarDatos(); dibujarLotes(); Infra.dibujar(); refrescar(); } catch (e) {}
   });
 })();

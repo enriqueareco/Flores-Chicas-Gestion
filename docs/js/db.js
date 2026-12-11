@@ -92,6 +92,8 @@ const DB = {
       if (!(await this.renovar())) { if (typeof pantallaIngreso === "function") await pantallaIngreso(); else throw new Error("Tu sesión venció. Recargá la página e ingresá de nuevo."); }
       r = await fn();
     }
+    /* Cuenta con verificación en dos pasos y sesión sin el código: pedirlo y repetir */
+    if (r?.error && /row-level security|42501/i.test((r.error.message || "") + (r.error.code || "")) && typeof Seg !== "undefined" && (await Seg.faltaCodigo())) { await Seg.pantallaCodigo(); r = await fn(); }
     return r;
   },
   async salir() { if (this.sb) await this.sb.auth.signOut(); this.usuario = null; },
