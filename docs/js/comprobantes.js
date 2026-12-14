@@ -57,7 +57,7 @@ const Comprobantes = {
       c.proveedor_nombre = d.proveedor?.nombre || null; c.cuit = soloDig(d.proveedor?.cuit) || null;
       c.prov_leido = { nombre: c.proveedor_nombre, cuit: c.cuit };
       const pv = buscarProveedor(c.proveedor_nombre, c.cuit); const sug = proveedorDe(d.proveedor?.id);
-      c.proveedor_id = pv?.id || sug?.id || null; c.prov_match = pv ? "conocido" : sug ? "sugerido" : null;
+      c.proveedor_id = pv?.id || sug?.id || c.proveedor_id || null; c.prov_match = pv ? "conocido" : sug ? "sugerido" : null;
       /* Remitos que la factura menciona: se vinculan solos si ya están cargados */
       const dig = (x) => soloDig(x).replace(/^0+/, "").slice(-8);
       if (esFactura(c) && c.proveedor_id) { const refs = (d.remitos_referenciados || []).map(dig).filter(Boolean); c.remitos = S.d.comprobantes.filter((r) => r.tipo === "remito" && r.proveedor_id === c.proveedor_id && refs.some((x) => dig(r.numero).endsWith(x) || x.endsWith(dig(r.numero)))).map((r) => r.id); }

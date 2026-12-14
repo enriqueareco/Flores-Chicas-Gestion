@@ -113,7 +113,8 @@ Se abre en "Posición Integral". Antes de la lista hay que ir a **Cuenta Corrien
 [...document.querySelectorAll("a")].find((a) => a.innerText.trim() === "Resumen de Cuenta").click();
 ```
 
-Esperar (hasta 40 s) a que exista la tabla con encabezado "Descripción" y filas con `.lnkPDF`; después:
+Esperar (hasta 40 s) a que el título de la pestaña diga "Resumen de Cuenta", exista el selector `.dataTables_length select`
+y haya filas con `.lnkPDF` (la página de "Posición Integral" también tiene una tabla con "Descripción": no confundirlas). Después:
 
 ```js
 { const s = document.querySelector(".dataTables_length select"); s.value = "100"; jQuery(s).trigger("change"); }
@@ -124,7 +125,7 @@ Se toman facturas y notas de crédito y débito (no recibos ni retenciones). Cad
 
 ```js
 {
-  const t = [...document.querySelectorAll("table")].find((x) => /Descripci/.test(x.innerText));
+  const t = [...document.querySelectorAll("table")].find((x) => /Descripci/.test(x.innerText) && x.querySelector(".lnkPDF"));
   const vistos = new Set();
   const items = [...t.querySelectorAll("tbody tr")].map((tr) => {
     const td = [...tr.querySelectorAll("td")].map((x) => x.innerText.trim()); const a = tr.querySelector(".lnkPDF");
@@ -132,10 +133,15 @@ Se toman facturas y notas de crédito y débito (no recibos ni retenciones). Cad
     const n = (tr.innerText.match(/\b\d{4}-\d{8}\b/) || [null])[0];
     return { ref: "AL-" + a.dataset.id, id: a.dataset.id, numero: n, nombre: "AgronomiaLoberia_" + (n || a.dataset.id) + ".pdf" };
   }).filter((x) => x && !vistos.has(x.ref) && vistos.add(x.ref));
+  /* El servidor atiende de a un pedido por sesión: si el primero se cuelga, se corta a los 90 s y se reintenta una vez */
   FC.correr(items, async (it) => {
-    const ac = new AbortController(); setTimeout(() => ac.abort(), 60000);
-    const r = await fetch("report/PDFItem?" + jQuery.param({ id: it.id, report: currentReport.id, row: true }), { credentials: "include", signal: ac.signal });
-    if (!r.ok) throw new Error("HTTP " + r.status); return await r.arrayBuffer();
+    for (let intento = 1; ; intento++) {
+      try {
+        const ac = new AbortController(); setTimeout(() => ac.abort(), 90000);
+        const r = await fetch("report/PDFItem?" + jQuery.param({ id: it.id, report: currentReport.id, row: true }), { credentials: "include", signal: ac.signal });
+        if (!r.ok) throw new Error("HTTP " + r.status); return await r.arrayBuffer();
+      } catch (e) { if (intento >= 2) throw e; }
+    }
   });
 }
 ```
