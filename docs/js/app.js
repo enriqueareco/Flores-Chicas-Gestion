@@ -175,6 +175,16 @@ function cuentaStock(ini, prodId, fecha, creado, compId) {
 }
 /* Al galpón entra lo que llega con remito (y los ajustes de inventario). Las facturas nunca mueven stock:
    sirven para controlar que lo remitido se haya facturado. */
+/* Números de comprobante: "0004-00017029", "4-17029" y "17029" son el mismo si coincide el número (y el punto de venta, si están los dos) */
+function partesNumero(x) {
+  const t = String(x || "").trim(); if (!/\d/.test(t)) return null;
+  const m = t.match(/(\d+)\D+(\d+)\s*$/);
+  const z = (v) => v.replace(/^0+/, "") || "0";
+  return m ? { pv: z(m[1]), n: z(m[2]) } : { pv: null, n: z(t.replace(/\D/g, "")) };
+}
+function mismoNumeroComp(a, b) { const x = partesNumero(a), y = partesNumero(b); return !!x && !!y && x.n === y.n && (!x.pv || !y.pv || x.pv === y.pv); }
+/* Otro comprobante igual ya cargado: mismo proveedor, tipo y número */
+function mismoComprobante(c) { return c.numero && c.proveedor_id ? S.d.comprobantes.find((x) => x.id !== c.id && x.proveedor_id === c.proveedor_id && x.tipo === c.tipo && mismoNumeroComp(x.numero, c.numero)) : null; }
 function entraAlStock(c) { return c.estado === "confirmado" && (c.tipo === "ajuste" || (c.tipo === "remito" && c.mueve_stock !== false)); }
 function stockProductos() {
   const st = {}; const ini = iniciosStock();

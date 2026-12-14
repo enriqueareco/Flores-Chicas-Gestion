@@ -58,9 +58,8 @@ const Comprobantes = {
       c.prov_leido = { nombre: c.proveedor_nombre, cuit: c.cuit };
       const pv = buscarProveedor(c.proveedor_nombre, c.cuit); const sug = proveedorDe(d.proveedor?.id);
       c.proveedor_id = pv?.id || sug?.id || c.proveedor_id || null; c.prov_match = pv ? "conocido" : sug ? "sugerido" : null;
-      /* Remitos que la factura menciona: se vinculan solos si ya están cargados */
-      const dig = (x) => soloDig(x).replace(/^0+/, "").slice(-8);
-      if (esFactura(c) && c.proveedor_id) { const refs = (d.remitos_referenciados || []).map(dig).filter(Boolean); c.remitos = S.d.comprobantes.filter((r) => r.tipo === "remito" && r.proveedor_id === c.proveedor_id && refs.some((x) => dig(r.numero).endsWith(x) || x.endsWith(dig(r.numero)))).map((r) => r.id); }
+      /* Remitos que la factura menciona: se vinculan solos si ya están cargados (con número; los remitos sin número no se vinculan solos) */
+      if (esFactura(c) && c.proveedor_id) { const refs = d.remitos_referenciados || []; c.remitos = S.d.comprobantes.filter((r) => r.tipo === "remito" && r.proveedor_id === c.proveedor_id && refs.some((x) => mismoNumeroComp(r.numero, x))).map((r) => r.id); }
       c.mueve_stock = c.tipo === "remito";
       c.items = (d.items || []).map((it) => Comprobantes.asignar({ ...it, sugerido_id: it.producto_id || null, producto_id: null }));
       /* El remito no lleva precios: proveedor, fecha, número y cantidades */
@@ -213,6 +212,9 @@ const Comprobantes = {
         if (!c.proveedor_id && !c.proveedor_nombre) { toast("Elegí el proveedor de tu lista, o cargá uno nuevo."); $("#cProvSel").focus(); return; }
         if (c.prov_match === "sugerido" && c.proveedor_id && !(await confirmar(`¿El comprobante es de <b>${esc(provSel().nombre)}</b>?`, "Sí"))) return;
         if (!c.items.length) { toast("Agregá al menos un renglón."); return; }
+        /* El mismo comprobante cargado dos veces (por ejemplo, otra foto de la misma factura) */
+        const igual = mismoComprobante(c);
+        if (igual && !(await confirmar(`Ya está cargado ${esc(nombreTipoComp(igual.tipo).toLowerCase())} <b>${esc(igual.numero)}</b> de ${esc(proveedorDe(igual.proveedor_id)?.nombre || "")} (${fechaAR(igual.fecha)}). Si es el mismo, cerrá este y eliminalo para que no se cuente dos veces. ¿Confirmarlo igual?`, "Confirmar igual"))) return;
         const sinAsignar = c.items.filter((it) => !it.producto_id && !it.ignorar);
         if (sinAsignar.length) { toast(`Elegí a qué insumo pertenece «${sinAsignar[0].descripcion}», o marcalo como que no va al galpón.`, 7000); return; }
         const dudas = c.items.filter((it) => it.match === "sugerido");
