@@ -39,7 +39,11 @@ const Proveedores = {
 /* Estado de control de un comprobante: remito facturado o no; factura que coincide o no con sus remitos */
 function pillControl(c, fact = remitosFacturados()) {
   if (c.estado !== "confirmado") return "";
-  if (c.tipo === "remito") return fact.has(c.id) ? '<span class="pill ok">Facturado</span>' : '<span class="pill warn">Sin facturar</span>';
+  if (c.tipo === "remito") {
+    if (!fact.has(c.id)) return '<span class="pill warn">Sin facturar</span>';
+    if (!conciliado(c) && fact.get(c.id).tipo !== "conciliado" && Object.values(difGrupo(grupoFacturacion(c))).some((d) => d.dif < 0)) return '<span class="pill warn">Facturado en parte</span>';
+    return '<span class="pill ok">Facturado</span>';
+  }
   if (esFactura(c) && conciliado(c)) return '<span class="pill ok">Coincide</span>';
   if (esFactura(c) && (c.remitos || []).length) return Object.keys(difFactura(c)).length ? '<span class="pill bad">Diferencia</span>' : '<span class="pill ok">Coincide</span>';
   return "";

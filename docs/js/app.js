@@ -360,13 +360,28 @@ function remitosFacturados() {
   return m;
 }
 const cantItems = (c, acc, sg = 1) => { for (const it of c.items || []) if (it.producto_id && !it.ignorar) acc[it.producto_id] = (acc[it.producto_id] || 0) + sg * (Number(it.cantidad) || 0); return acc; };
-/* Diferencias de una factura contra sus remitos: {producto_id: {recibido, facturado, dif}} con dif != 0 */
-function difFactura(f) {
-  if (!(f.remitos || []).length || conciliado(f)) return {};
-  const rec = {}; for (const id of f.remitos) { const r = S.d.comprobantes.find((x) => x.id === id && x.estado === "confirmado"); if (r) cantItems(r, rec); }
-  const fac = cantItems(f, {}, f.tipo === "nota_credito" ? -1 : 1);
+/* Una factura puede incluir varios remitos y un remito puede facturarse en partes, en varias facturas.
+   Por eso se compara el grupo: las facturas que comparten remitos, contra todos esos remitos. */
+function grupoFacturacion(inicio) {
+  const F = new Map(), R = new Set(); const cola = [inicio];
+  const facts = S.d.comprobantes.filter((f) => f.estado === "confirmado" && esFactura(f) && !conciliado(f));
+  while (cola.length) {
+    const x = cola.pop();
+    if (esFactura(x)) { if (F.has(x.id)) continue; F.set(x.id, x); for (const r of x.remitos || []) if (!R.has(r)) { R.add(r); cola.push({ tipo: "remito", id: r }); } }
+    else for (const f of facts) if (!F.has(f.id) && (f.remitos || []).includes(x.id)) cola.push(f);
+  }
+  return { facturas: [...F.values()], remitos: [...R].map((id) => S.d.comprobantes.find((r) => r.id === id && r.estado === "confirmado")).filter(Boolean) };
+}
+/* Diferencias del grupo de una factura (o de un remito): {producto_id: {recibido, facturado, dif}} con dif != 0 */
+function difGrupo(g) {
+  const rec = {}; for (const r of g.remitos) cantItems(r, rec);
+  const fac = {}; for (const f of g.facturas) cantItems(f, fac, f.tipo === "nota_credito" ? -1 : 1);
   const out = {}; for (const k of new Set([...Object.keys(rec), ...Object.keys(fac)])) { const d = (fac[k] || 0) - (rec[k] || 0); if (Math.abs(d) > 0.001) out[k] = { recibido: rec[k] || 0, facturado: fac[k] || 0, dif: d }; }
   return out;
+}
+function difFactura(f) {
+  if (!(f.remitos || []).length || conciliado(f)) return {};
+  return difGrupo(grupoFacturacion(f));
 }
 /* Resumen de un proveedor: recibido vs facturado por insumo, remitos sin facturar y facturas con diferencias */
 function controlProveedor(pid, campana) {
