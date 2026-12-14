@@ -345,11 +345,24 @@ function buscarProveedor(nombre, cuit) {
 /* ---------- Control de remitos contra facturas ---------- */
 const esFactura = (c) => c.tipo === "factura" || c.tipo === "nota_debito" || c.tipo === "nota_credito" || c.tipo === "otro";
 /* Remito id → factura confirmada que lo incluye */
-function remitosFacturados() { const m = new Map(); for (const f of S.d.comprobantes) if (f.estado === "confirmado" && esFactura(f)) for (const r of f.remitos || []) m.set(r, f); return m; }
+/* Conciliación (punto de partida): facturas dadas por coincidentes con sus remitos y remitos viejos dados por facturados.
+   Quedan fuera de la comparación de remitos contra facturas. Se guarda en ia.conciliado = { fecha, motivo }. */
+const conciliado = (c) => !!c?.ia?.conciliado;
+function fueraDeControl() {
+  const s = new Set(S.d.comprobantes.filter(conciliado).map((c) => c.id));
+  for (const f of S.d.comprobantes) if (conciliado(f) && esFactura(f)) for (const r of f.remitos || []) s.add(r);
+  return s;
+}
+function remitosFacturados() {
+  const m = new Map();
+  for (const r of S.d.comprobantes) if (r.tipo === "remito" && conciliado(r)) m.set(r.id, { id: null, tipo: "conciliado", numero: "", fecha: r.ia.conciliado.fecha });
+  for (const f of S.d.comprobantes) if (f.estado === "confirmado" && esFactura(f)) for (const r of f.remitos || []) m.set(r, f);
+  return m;
+}
 const cantItems = (c, acc, sg = 1) => { for (const it of c.items || []) if (it.producto_id && !it.ignorar) acc[it.producto_id] = (acc[it.producto_id] || 0) + sg * (Number(it.cantidad) || 0); return acc; };
 /* Diferencias de una factura contra sus remitos: {producto_id: {recibido, facturado, dif}} con dif != 0 */
 function difFactura(f) {
-  if (!(f.remitos || []).length) return {};
+  if (!(f.remitos || []).length || conciliado(f)) return {};
   const rec = {}; for (const id of f.remitos) { const r = S.d.comprobantes.find((x) => x.id === id && x.estado === "confirmado"); if (r) cantItems(r, rec); }
   const fac = cantItems(f, {}, f.tipo === "nota_credito" ? -1 : 1);
   const out = {}; for (const k of new Set([...Object.keys(rec), ...Object.keys(fac)])) { const d = (fac[k] || 0) - (rec[k] || 0); if (Math.abs(d) > 0.001) out[k] = { recibido: rec[k] || 0, facturado: fac[k] || 0, dif: d }; }
@@ -357,7 +370,8 @@ function difFactura(f) {
 }
 /* Resumen de un proveedor: recibido vs facturado por insumo, remitos sin facturar y facturas con diferencias */
 function controlProveedor(pid, campana) {
-  const comps = S.d.comprobantes.filter((c) => c.proveedor_id === pid && c.estado === "confirmado" && c.tipo !== "ajuste" && (!campana || c.campana === campana));
+  const fuera = fueraDeControl();
+  const comps = S.d.comprobantes.filter((c) => c.proveedor_id === pid && c.estado === "confirmado" && c.tipo !== "ajuste" && !fuera.has(c.id) && (!campana || c.campana === campana));
   const fact = remitosFacturados(); const porIns = {};
   const add = (k, campo, q) => ((porIns[k] ??= { recibido: 0, facturado: 0 })[campo] += q);
   let netoUSD = 0, sinTC = 0;

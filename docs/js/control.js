@@ -4,7 +4,8 @@
    menos notas de crédito). Diferencia positiva = facturado de más; negativa = falta facturar. */
 const Control = {
   calcular(desde) {
-    const ok = (c) => c.estado === "confirmado" && c.tipo !== "ajuste" && (!desde || !c.fecha || c.fecha >= desde);
+    const fuera = fueraDeControl();
+    const ok = (c) => c.estado === "confirmado" && c.tipo !== "ajuste" && !fuera.has(c.id) && (!desde || !c.fecha || c.fecha >= desde);
     const comps = S.d.comprobantes.filter(ok); const fact = remitosFacturados(); const precios = preciosDetalle();
     const porProv = new Map();
     const P = (c) => { const k = c.proveedor_id || "n:" + claveEmpresa(c.proveedor_nombre || "sin proveedor"); if (!porProv.has(k)) porProv.set(k, { id: c.proveedor_id, nombre: proveedorDe(c.proveedor_id)?.nombre || c.proveedor_nombre || "Sin proveedor", ins: {}, remitosSinFactura: [], dobles: [], sinInsumo: 0 }); return porProv.get(k); };

@@ -51,7 +51,7 @@ const Comprobantes = {
         proveedores: S.d.proveedores.slice(0, 300).map((p) => ({ id: p.id, nombre: p.nombre, cuit: p.cuit, otros_nombres: (p.alias || []).map((a) => a.texto ?? a).slice(0, 6) })),
         productos: S.d.productos.slice(0, 400).map((p) => ({ id: p.id, nombre: p.nombre, tipo: p.tipo, principio_activo: p.principio_activo, concentracion: p.concentracion, unidad: p.unidad, otros_nombres: (p.alias || []).map((a) => a.texto ?? a).slice(0, 10) })),
       } });
-      const d = r.datos || {}; c.ia = d;
+      const d = r.datos || {}; c.ia = c.ia?.conciliado ? { ...d, conciliado: c.ia.conciliado } : d;
       c.tipo = d.tipo || c.tipo; c.letra = d.letra || null; c.numero = d.numero || null; c.fecha = d.fecha || null;
       c.moneda = d.moneda || "ARS"; c.tipo_cambio = d.tipo_cambio || null; c.total = d.total ?? null;
       c.proveedor_nombre = d.proveedor?.nombre || null; c.cuit = soloDig(d.proveedor?.cuit) || null;
@@ -167,7 +167,8 @@ const Comprobantes = {
         const box = $("#cRemBox"); const p = provSel(); const tipo = $("#cTipo").value;
         if (!p || p.tipo === "contratista") { box.innerHTML = ""; return; }
         const fact = remitosFacturados();
-        if (tipo === "remito") { const f = fact.get(c.id); box.innerHTML = c.estado === "confirmado" ? (f ? `<span class="pill ok">Facturado</span> <span class="small">en ${esc(nombreTipoComp(f.tipo))} ${esc(f.numero || "")} del ${fechaAR(f.fecha)}</span>` : `<span class="pill warn">Sin facturar todavía</span>`) : ""; return; }
+        if (conciliado(c)) { box.innerHTML = `<div class="small muted">${tipo === "remito" ? "Dado por facturado" : "Dada por coincidente con sus remitos"} en la conciliación del ${fechaAR(c.ia.conciliado.fecha)} (punto de partida del control).</div>`; return; }
+        if (tipo === "remito") { const f = fact.get(c.id); if (f?.tipo === "conciliado") { box.innerHTML = `<span class="pill ok">Facturado</span> <span class="small">dado por facturado en la conciliación del ${fechaAR(f.fecha)}</span>`; return; } box.innerHTML = c.estado === "confirmado" ? (f ? `<span class="pill ok">Facturado</span> <span class="small">en ${esc(nombreTipoComp(f.tipo))} ${esc(f.numero || "")} del ${fechaAR(f.fecha)}</span>` : `<span class="pill warn">Sin facturar todavía</span>`) : ""; return; }
         const disp = S.d.comprobantes.filter((r) => r.tipo === "remito" && r.estado === "confirmado" && r.proveedor_id === p.id && (!fact.has(r.id) || fact.get(r.id).id === c.id || remSel.has(r.id))).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
         for (const id of [...remSel]) if (!disp.some((r) => r.id === id)) remSel.delete(id);
         if (!disp.length) { box.innerHTML = `<div class="small muted">${esc(p.nombre)} no tiene remitos sin facturar. Cargá primero el remito para poder controlar lo facturado.</div>`; return; }
