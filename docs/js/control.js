@@ -17,12 +17,10 @@ const Control = {
         if (c.tipo === "remito") { a.remitos += q; a.nRem.add(c.id); } else if (esFactura(c)) { a.facturado += sg * q; a.nFac.add(c.id); }
       }
       if (c.tipo === "remito" && !fact.has(c.id) && (c.items || []).some((i) => i.producto_id)) p.remitosSinFactura.push(c);
-      /* Factura que además sumó al galpón: si la mercadería ya entró con remito, se contó dos veces */
-      if (esFactura(c) && c.tipo !== "nota_credito" && c.mueve_stock && (c.items || []).some((i) => i.producto_id && p.ins[i.producto_id]?.remitos > 0)) p.dobles.push(c);
     }
     /* Las facturas que sumaron stock se revisan al final, cuando ya están todos los remitos */
     for (const p of porProv.values()) {
-      p.dobles = comps.filter((c) => (c.proveedor_id ? c.proveedor_id === p.id : !p.id && (proveedorDe(c.proveedor_id)?.nombre || c.proveedor_nombre || "Sin proveedor") === p.nombre) && esFactura(c) && c.tipo !== "nota_credito" && c.mueve_stock && (c.items || []).some((i) => i.producto_id && p.ins[i.producto_id]?.remitos > 0));
+      p.dobles = []; /* las facturas no mueven stock */
       p.filas = Object.entries(p.ins).map(([id, a]) => { const pr = productoDe(id); const dif = a.facturado - a.remitos; const usd = precios[id]?.usd;
         return { id, nombre: pr?.nombre || "Insumo borrado", unidad: pr?.unidad || "", remitos: a.remitos, facturado: a.facturado, dif, usd: usd != null ? dif * usd : null, nRem: a.nRem.size, nFac: a.nFac.size }; })
         .sort((x, y) => (Math.abs(y.dif) > 0.001) - (Math.abs(x.dif) > 0.001) || x.nombre.localeCompare(y.nombre));

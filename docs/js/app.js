@@ -173,13 +173,15 @@ function cuentaStock(ini, prodId, fecha, creado, compId) {
   if (fecha !== m.fecha) return fecha > m.fecha;
   return (creado || "") > m.momento;
 }
+/* Al galpón entra lo que llega con remito (y los ajustes de inventario). Las facturas nunca mueven stock:
+   sirven para controlar que lo remitido se haya facturado. */
+function entraAlStock(c) { return c.estado === "confirmado" && (c.tipo === "ajuste" || (c.tipo === "remito" && c.mueve_stock !== false)); }
 function stockProductos() {
   const st = {}; const ini = iniciosStock();
   const a = (id) => (st[id] ??= { entra: 0, sale: 0, ordenes: 0 });
   for (const c of S.d.comprobantes) {
-    if (c.estado !== "confirmado" || !c.mueve_stock) continue;
-    const sg = c.tipo === "nota_credito" ? -1 : 1;
-    for (const it of c.items || []) if (it.producto_id && !it.ignorar && cuentaStock(ini, it.producto_id, c.fecha, c.creado, c.id)) a(it.producto_id).entra += sg * (Number(it.cantidad) || 0);
+    if (!entraAlStock(c)) continue;
+    for (const it of c.items || []) if (it.producto_id && !it.ignorar && cuentaStock(ini, it.producto_id, c.fecha, c.creado, c.id)) a(it.producto_id).entra += Number(it.cantidad) || 0;
   }
   for (const l of S.d.labores) for (const ins of l.insumos || []) if (ins.producto_id && cuentaStock(ini, ins.producto_id, l.fecha, l.creado)) a(ins.producto_id).sale += ins.cantidad != null ? Number(ins.cantidad) : cantidadInsumo(ins, l.superficie_ha).cant;
   for (const o of S.d.ordenes) if (o.estado === "pendiente" || o.estado === "en_curso") for (const ins of o.insumos || []) if (ins.producto_id) a(ins.producto_id).ordenes += ins.cantidad != null ? Number(ins.cantidad) : cantidadInsumo(ins, o.superficie_ha).cant;
@@ -356,7 +358,7 @@ function controlProveedor(pid, campana) {
       if (!it.producto_id || it.ignorar) continue;
       const q = Number(it.cantidad) || 0;
       if (c.tipo === "remito") add(it.producto_id, "recibido", q);
-      else { add(it.producto_id, "facturado", sg * q); if (c.mueve_stock) add(it.producto_id, "recibido", sg * q); }
+      else add(it.producto_id, "facturado", sg * q);
     }
   }
   const remitosPend = comps.filter((c) => c.tipo === "remito" && !fact.has(c.id)).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));

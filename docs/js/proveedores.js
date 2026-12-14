@@ -41,7 +41,6 @@ function pillControl(c, fact = remitosFacturados()) {
   if (c.estado !== "confirmado") return "";
   if (c.tipo === "remito") return fact.has(c.id) ? '<span class="pill ok">Facturado</span>' : '<span class="pill warn">Sin facturar</span>';
   if (esFactura(c) && (c.remitos || []).length) return Object.keys(difFactura(c)).length ? '<span class="pill bad">Diferencia</span>' : '<span class="pill ok">Coincide</span>';
-  if (esFactura(c) && c.mueve_stock && (c.items || []).some((i) => i.producto_id)) return '<span class="pill mut">Ingresó con la factura</span>';
   return "";
 }
 

@@ -21,10 +21,14 @@ const Auto = {
     return true;
   },
   /* Panel con un botón por proveedor (la tarea diaria los toca para abrir cada página) */
+  /* Última vez que se revisó cada página (en este navegador) */
+  ultimas() { try { return JSON.parse(localStorage.getItem("fc-ultima-busqueda") || "{}"); } catch (e) { return {}; } },
   panel() {
+    const ult = this.ultimas();
+    const hace = (iso) => { if (!iso) return "nunca"; const d = Math.floor((Date.now() - new Date(iso)) / 864e5); return d === 0 ? "hoy" : d === 1 ? "ayer" : `hace ${d} días`; };
     modal(`<h4>🌐 Facturas en las páginas de los proveedores</h4>
-      <div class="small muted">Abre la página de cada proveedor en una pestaña nueva. Desde ahí se bajan las facturas nuevas y quedan en Comprobantes para revisar. Tenés que haber entrado antes a cada página en este navegador.</div>
-      <div class="col">${this.PORTALES.map((p) => `<button data-portal="${p.clave}" id="auto-${p.clave}">Abrir ${esc(p.nombre)}</button>`).join("")}</div>
+      <div class="small muted">Claude revisa estas páginas cuando trabajás con él desde la app de la computadora: abre cada una en una pestaña nueva, baja las facturas nuevas y quedan en Comprobantes para revisar. Tenés que haber entrado antes a cada página en este navegador.</div>
+      <div class="col">${this.PORTALES.map((p) => `<button data-portal="${p.clave}" id="auto-${p.clave}">Abrir ${esc(p.nombre)} <span class="small muted">· revisada ${hace(ult[p.clave])}</span></button>`).join("")}</div>
       <div class="pie"><button id="mNo">Cerrar</button></div>`, (m, close) => {
       m.querySelector("#mNo").onclick = close;
       m.querySelectorAll("[data-portal]").forEach((b) => (b.onclick = () => { if (Auto.abrir(b.dataset.portal)) b.textContent = "✓ " + b.textContent.replace(/^✓ /, ""); }));
@@ -62,7 +66,7 @@ const Auto = {
         const ya = S.d.comprobantes.find((c) => (c.archivos || []).some((a) => a.hash === hash || (f.ref && a.ref === f.ref && a.fuente === fuente)))
           || (prov && f.numero ? S.d.comprobantes.find((c) => mismo(c, prov.id, f.numero)) : null);
         if (ya) { res.repetidos.push({ nombre, numero: ya.numero || f.numero || null }); continue; }
-        const c = { id: uid(), tipo: "factura", tipo_sugerido: "factura", estado: "borrador", origen: "web", items: [], archivos: [], mueve_stock: true, moneda: "ARS", proveedor_id: prov?.id || null,
+        const c = { id: uid(), tipo: "factura", tipo_sugerido: "factura", estado: "borrador", origen: "web", items: [], archivos: [], mueve_stock: false, moneda: "ARS", proveedor_id: prov?.id || null,
           notas: `Bajada automáticamente de la página de ${fuente} el ${fechaAR(hoy())}.` };
         const ext = tipo === "application/pdf" ? "pdf" : tipo === "image/png" ? "png" : "jpg";
         const path = `${c.id}/1.${ext}`;
@@ -91,7 +95,10 @@ window.addEventListener("message", async (ev) => {
   const responder = (x) => { try { ev.source?.postMessage({ tipo: "fc-resultado", id: m.id, ...x }, ev.origin); } catch (e) {} };
   if (!v || v.origen !== ev.origin) return;
   /* Antes de bajar los PDF: cuáles de la lista ya están cargados (por referencia de la página o por número) */
-  if (m.tipo === "fc-consultar") { responder({ faltan: Auto.faltan(v.portal, m.items || []) }); return; }
+  if (m.tipo === "fc-consultar") {
+    try { const u = JSON.parse(localStorage.getItem("fc-ultima-busqueda") || "{}"); u[v.portal.clave] = new Date().toISOString(); localStorage.setItem("fc-ultima-busqueda", JSON.stringify(u)); } catch (e) {}
+    responder({ faltan: Auto.faltan(v.portal, m.items || []) }); return;
+  }
   if (DB.modo === "nube" && !DB.usuario) { responder({ error: "El programa no tiene la sesión iniciada." }); return; }
   try { responder({ resultado: await Auto.recibir({ ...m, fuente: v.portal.nombre, proveedor: v.portal.proveedor }) }); } catch (e) { responder({ error: e.message }); }
 });

@@ -35,8 +35,8 @@ const Insumos = {
   movimientos(p) {
     const mv = []; const ini = iniciosStock();
     for (const c of S.d.comprobantes) {
-      if (c.estado !== "confirmado" || !c.mueve_stock) continue;
-      const sg = c.tipo === "nota_credito" ? -1 : 1;
+      if (!entraAlStock(c)) continue;
+      const sg = 1;
       for (const it of c.items || []) if (it.producto_id === p.id && !it.ignorar && cuentaStock(ini, p.id, c.fecha, c.creado, c.id)) mv.push({ fecha: c.fecha, txt: c.tipo === "ajuste" ? (c.ia?.inicio ? "Inventario inicial" : `Ajuste de inventario${c.notas ? " · " + c.notas : ""}`) : `${nombreTipoCompCorto(c.tipo)} ${c.numero || ""} · ${c.proveedor_nombre || ""}`, cant: sg * (Number(it.cantidad) || 0), comp: c.id, creado: c.creado });
     }
     for (const l of S.d.labores) for (const i of l.insumos || []) if (i.producto_id === p.id && cuentaStock(ini, p.id, l.fecha, l.creado)) mv.push({ fecha: l.fecha, txt: `${nombreLabor(l)} · ${nombreUbic(l.lote_id, l.sub_id)}`, cant: -(i.cantidad != null ? Number(i.cantidad) : cantidadInsumo(i, l.superficie_ha).cant), lab: l.id, creado: l.creado });

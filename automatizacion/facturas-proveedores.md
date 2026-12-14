@@ -1,7 +1,13 @@
-# Búsqueda diaria de facturas en las páginas de los proveedores
+# Búsqueda de facturas en las páginas de los proveedores
 
-La corre una tarea programada en la computadora de Alberto, con **Claude in Chrome** (su Chrome, donde ya inició sesión en el programa y en cada página de proveedor).
+**Cuándo:** no hay tarea programada. Alberto pidió que Claude la haga **solo cuando lo ve trabajando con Claude desde la app de la computadora**
+(es decir, cuando están disponibles las herramientas de Claude in Chrome en su computadora). Como mucho una vez por día: mirar en el programa
+(pestaña de Chrome) `localStorage["fc-ultima-busqueda"]` o el panel 🌐 Páginas de proveedores, que dice cuándo se revisó cada página.
+Si pasó más de un día, hacerla (unos minutos) y contarle a Alberto en una línea qué se cargó o qué falló.
+
+Se usa **Claude in Chrome** (su Chrome, donde ya inició sesión en el programa y en cada página de proveedor).
 Nunca se escriben contraseñas: si una página pide entrar de nuevo, se avisa y se sigue con las demás.
+Las facturas **no mueven stock** (eso lo hacen los remitos): sirven para controlar que lo remitido se haya facturado.
 
 Los PDF pasan de la pestaña del proveedor al programa con `postMessage`. El programa solo los acepta de pestañas que abrió él mismo
 (botón **🌐 Páginas de proveedores** en Comprobantes) y en la página esperada. Se cargan como borrador ("Revisar", marca 🌐 web),
@@ -23,9 +29,9 @@ se leen con IA y no se repiten (misma referencia, mismo archivo o mismo proveedo
    4. Consultar `window.__fc` cada ~30 s (cada llamada dura menos de 45 s) hasta que `estado` sea `listo` o `error` (máximo 20 min).
    5. Cerrar la pestaña del proveedor.
 5. Cerrar la pestaña del programa.
-6. Resultado:
-   - Si hubo **algún error** (de sesión, de descarga, de lectura con IA o "El programa no respondió"), el mensaje final empieza con **⚠** y dice qué proveedor, qué pasó y qué tiene que hacer Alberto.
-   - Si no hubo errores: una sola línea, por ejemplo "Sin errores. Nuevas: 2 de Baya Casal (FC 0020-00481000, …)" o "Sin errores. No había facturas nuevas."
+6. Resultado, en una línea dentro de la respuesta a Alberto:
+   - Si hubo **algún error** (de sesión, de descarga, de lectura con IA o "El programa no respondió"): empieza con **⚠** y dice qué proveedor, qué pasó y qué tiene que hacer Alberto.
+   - Si no: por ejemplo "Revisé las páginas de los proveedores: 2 facturas nuevas de Baya Casal, quedan en Comprobantes para revisar." o "… no había facturas nuevas."
 
 ## Ayudante común (se ejecuta primero en la pestaña del proveedor)
 

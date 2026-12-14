@@ -25,7 +25,7 @@ const Comprobantes = {
     for (let gi = 0; gi < grupos.length; gi++) {
       const g = grupos[gi];
       const fin = cargando(grupos.length > 1 ? `Subiendo comprobante ${gi + 1} de ${grupos.length}…` : "Subiendo comprobante…");
-      const c = { id: uid(), tipo: tipoSug || "factura", tipo_sugerido: tipoSug || null, estado: "borrador", origen: g[0].type.includes("pdf") ? "pdf" : "foto", items: [], archivos: [], mueve_stock: true, moneda: "ARS" };
+      const c = { id: uid(), tipo: tipoSug || "factura", tipo_sugerido: tipoSug || null, estado: "borrador", origen: g[0].type.includes("pdf") ? "pdf" : "foto", items: [], archivos: [], mueve_stock: (tipoSug || "factura") === "remito", moneda: "ARS" };
       try {
         for (let i = 0; i < g.length; i++) {
           const b = await comprimirImagen(g[i]);
@@ -61,7 +61,7 @@ const Comprobantes = {
       /* Remitos que la factura menciona: se vinculan solos si ya están cargados */
       const dig = (x) => soloDig(x).replace(/^0+/, "").slice(-8);
       if (esFactura(c) && c.proveedor_id) { const refs = (d.remitos_referenciados || []).map(dig).filter(Boolean); c.remitos = S.d.comprobantes.filter((r) => r.tipo === "remito" && r.proveedor_id === c.proveedor_id && refs.some((x) => dig(r.numero).endsWith(x) || x.endsWith(dig(r.numero)))).map((r) => r.id); }
-      c.mueve_stock = c.tipo !== "nota_debito";
+      c.mueve_stock = c.tipo === "remito";
       c.items = (d.items || []).map((it) => Comprobantes.asignar({ ...it, sugerido_id: it.producto_id || null, producto_id: null }));
       /* El remito no lleva precios: proveedor, fecha, número y cantidades */
       if (c.tipo === "remito") { c.letra = c.letra || "R"; c.total = null; c.tipo_cambio = null; c.items = c.items.map((it) => ({ ...it, precio_unitario: null, alicuota_iva: null, subtotal: null })); }
@@ -109,7 +109,7 @@ const Comprobantes = {
           <div id="cResumen" class="small"></div>
           <div id="cItems" class="col" style="gap:8px"></div>
           <div id="cRemBox" class="col" style="gap:6px"></div>
-          <label class="row small"><input type="checkbox" id="cStock" ${c.mueve_stock !== false ? "checked" : ""}> Ingresa mercadería al galpón <span class="muted" id="cStockTxt">(destildá si es la factura de un remito ya cargado)</span></label>
+          <div class="small muted"><span class="solo-remito">Al confirmar el remito, la mercadería entra al galpón.</span><span class="solo-factura">Las facturas no mueven el stock: sirven para controlar que lo remitido se haya facturado.</span></div>
           <div class="field"><label class="lbl" for="cNot">Notas</label><input id="cNot" value="${esc(c.notas || "")}"></div>
         </div>
       </div>
@@ -151,8 +151,7 @@ const Comprobantes = {
         $("#cItems").querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { items.splice(+b.dataset.del, 1); pintarItems(); }));
         resumen();
       };
-      let remSel = new Set(c.remitos || []); let stockTocado = c.estado === "confirmado";
-      $("#cStock").onchange = () => (stockTocado = true);
+      let remSel = new Set(c.remitos || []);
       const provSel = () => proveedorDe($("#cProvSel").value);
       const leido = c.prov_leido || (c.ia ? { nombre: c.ia.proveedor?.nombre, cuit: c.ia.proveedor?.cuit } : null);
       const estadoProv = () => {
@@ -172,23 +171,21 @@ const Comprobantes = {
         if (tipo === "remito") { const f = fact.get(c.id); box.innerHTML = c.estado === "confirmado" ? (f ? `<span class="pill ok">Facturado</span> <span class="small">en ${esc(nombreTipoComp(f.tipo))} ${esc(f.numero || "")} del ${fechaAR(f.fecha)}</span>` : `<span class="pill warn">Sin facturar todavía</span>`) : ""; return; }
         const disp = S.d.comprobantes.filter((r) => r.tipo === "remito" && r.estado === "confirmado" && r.proveedor_id === p.id && (!fact.has(r.id) || fact.get(r.id).id === c.id || remSel.has(r.id))).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
         for (const id of [...remSel]) if (!disp.some((r) => r.id === id)) remSel.delete(id);
-        if (!disp.length) { box.innerHTML = `<div class="small muted">${esc(p.nombre)} no tiene remitos sin facturar. Si la mercadería llegó con esta factura, dejá tildado "Ingresa mercadería al galpón".</div>`; if (!stockTocado) $("#cStock").checked = true; return; }
+        if (!disp.length) { box.innerHTML = `<div class="small muted">${esc(p.nombre)} no tiene remitos sin facturar. Cargá primero el remito para poder controlar lo facturado.</div>`; return; }
         const fac = {}; for (const it of items) if (it.producto_id && !it.ignorar) fac[it.producto_id] = (fac[it.producto_id] || 0) + (Number(it.cantidad) || 0);
         const rec = {}; for (const id of remSel) { const r = disp.find((x) => x.id === id); if (r) cantItems(r, rec); }
         const ks = [...new Set([...Object.keys(rec), ...Object.keys(fac)])];
         box.innerHTML = `<h2>Remitos que incluye esta factura</h2>
           <div class="col" style="gap:2px">${disp.map((r) => `<label class="row small" style="gap:6px"><input type="checkbox" data-rem="${r.id}" ${remSel.has(r.id) ? "checked" : ""}> Remito <b class="num">${esc(r.numero || "s/n")}</b> · ${fechaAR(r.fecha)} · <span class="muted">${(r.items || []).filter((i) => i.producto_id).map((i) => `${esc(productoDe(i.producto_id)?.nombre || "")} ${fmt(i.cantidad, 0)} ${esc(i.unidad || "")}`).join(", ")}</span></label>`).join("")}</div>
           ${remSel.size ? `<div class="tablewrap"><table class="t"><tr><th>Insumo</th><th class="right">Recibido (remitos)</th><th class="right">Facturado</th><th class="right">Diferencia</th></tr>${ks.map((k) => { const d = (fac[k] || 0) - (rec[k] || 0); const pr = productoDe(k); return `<tr><td>${esc(pr?.nombre || "")}</td><td class="num right">${fmt(rec[k] || 0, 1)}</td><td class="num right">${fmt(fac[k] || 0, 1)}</td><td class="num right">${Math.abs(d) < 0.001 ? '<span class="pill ok">OK</span>' : `<span class="pill ${d > 0 ? "bad" : "warn"}">${d > 0 ? "+" : ""}${fmt(d, 1)} ${esc(pr?.unidad || "")}</span><div class="small muted">${d > 0 ? "facturado de más" : "falta facturar"}</div>`}</td></tr>`; }).join("")}</table></div>` : `<div class="small muted">Tildá los remitos que corresponden a esta factura para comparar lo recibido con lo facturado.</div>`}`;
-        box.querySelectorAll("[data-rem]").forEach((ck) => (ck.onchange = () => { ck.checked ? remSel.add(ck.dataset.rem) : remSel.delete(ck.dataset.rem); if (!stockTocado) $("#cStock").checked = !remSel.size; pintarRemitos(); }));
-        if (!stockTocado) $("#cStock").checked = !remSel.size;
-        $("#cStockTxt").textContent = remSel.size ? "(destildado: la mercadería ya entró con los remitos)" : "(destildá si es la factura de un remito ya cargado)";
+        box.querySelectorAll("[data-rem]").forEach((ck) => (ck.onchange = () => { ck.checked ? remSel.add(ck.dataset.rem) : remSel.delete(ck.dataset.rem); pintarRemitos(); }));
       };
       /* Contratistas: sus renglones son servicios, no van al galpón */
       const marcarServicios = () => { if (provSel()?.tipo === "contratista") for (const it of items) if (!it.producto_id && !it.match) { it.ignorar = true; it.match = "manual"; } };
       marcarServicios(); pintarItems(); estadoProv();
       $("#cProvSel").onchange = () => { c.prov_match = "manual"; marcarServicios(); pintarItems(); estadoProv(); };
       $("#cProv").oninput = estadoProv; $("#cCuit").oninput = estadoProv;
-      const modoTipo = () => { const t = $("#cTipo").value; m.classList.toggle("comp-remito", t === "remito"); m.classList.toggle("comp-factura", t !== "remito"); $("#cNumLbl").textContent = t === "remito" ? "Número de remito" : "Número"; if (t === "remito" && !$("#cLetra").value) $("#cLetra").value = "R"; if (t === "remito") $("#cStockTxt").textContent = "(lo que figura en el remito entra al stock)"; };
+      const modoTipo = () => { const t = $("#cTipo").value; m.classList.toggle("comp-remito", t === "remito"); m.classList.toggle("comp-factura", t !== "remito"); $("#cNumLbl").textContent = t === "remito" ? "Número de remito" : "Número"; if (t === "remito" && !$("#cLetra").value) $("#cLetra").value = "R"; };
       modoTipo();
       $("#cTipo").onchange = () => { modoTipo(); pintarRemitos(); };
       if ($("#cReleer")) $("#cReleer").onclick = async () => {
@@ -205,7 +202,7 @@ const Comprobantes = {
       };
       const juntar = () => {
         m.querySelectorAll("#cItems [data-i]").forEach((row) => { const it = items[+row.dataset.i]; row.querySelectorAll("input[data-k],select[data-k=unidad]").forEach((inp) => { const k = inp.dataset.k; it[k] = k === "cantidad" || k === "precio_unitario" ? num(inp.value) : inp.value; }); });
-        Object.assign(c, { tipo: $("#cTipo").value, letra: $("#cLetra").value.trim().toUpperCase() || null, numero: $("#cNum").value.trim() || null, fecha: $("#cFecha").value || null, proveedor_nombre: $("#cProvSel").value === "__nuevo" ? $("#cProv").value.trim() || null : provSel()?.nombre || null, cuit: $("#cProvSel").value === "__nuevo" ? soloDig($("#cCuit").value) || null : provSel()?.cuit || c.cuit || null, proveedor_id: provSel()?.id || null, remitos: esFactura({ tipo: $("#cTipo").value }) ? [...remSel] : [], moneda: $("#cMon").value, tipo_cambio: num($("#cTC").value), total: num($("#cTot").value), mueve_stock: $("#cStock").checked, notas: $("#cNot").value.trim() || null });
+        Object.assign(c, { tipo: $("#cTipo").value, letra: $("#cLetra").value.trim().toUpperCase() || null, numero: $("#cNum").value.trim() || null, fecha: $("#cFecha").value || null, proveedor_nombre: $("#cProvSel").value === "__nuevo" ? $("#cProv").value.trim() || null : provSel()?.nombre || null, cuit: $("#cProvSel").value === "__nuevo" ? soloDig($("#cCuit").value) || null : provSel()?.cuit || c.cuit || null, proveedor_id: provSel()?.id || null, remitos: esFactura({ tipo: $("#cTipo").value }) ? [...remSel] : [], moneda: $("#cMon").value, tipo_cambio: num($("#cTC").value), total: num($("#cTot").value), mueve_stock: $("#cTipo").value === "remito", notas: $("#cNot").value.trim() || null });
         c.campana = campanaDeFecha(c.fecha);
         c.items = items.filter((it) => it.descripcion || it.producto_id).map((it) => ({ ...it, subtotal: it.cantidad != null && it.precio_unitario != null ? +(it.cantidad * it.precio_unitario).toFixed(2) : it.subtotal ?? null }));
         if (c.tipo === "remito") { c.total = null; c.tipo_cambio = null; c.items = c.items.map((it) => ({ ...it, precio_unitario: null, alicuota_iva: null, subtotal: null })); }
@@ -247,7 +244,7 @@ const Comprobantes = {
           c.estado = "confirmado";
           await guardar("comprobantes", c); close(); refrescar();
           const dif = Object.keys(difFactura(c)).length;
-          toast(dif ? `Confirmado. Atención: ${dif} insumo${dif > 1 ? "s" : ""} con diferencia entre lo recibido y lo facturado.` : c.mueve_stock && c.items.some((it) => it.producto_id) ? `Confirmado: ${c.items.filter((it) => it.producto_id).length} insumo(s) ingresados al galpón` : (c.remitos || []).length ? "Confirmado: coincide con los remitos" : "Comprobante confirmado", dif ? 8000 : 3500);
+          toast(dif ? `Confirmado. Atención: ${dif} insumo${dif > 1 ? "s" : ""} con diferencia entre lo recibido y lo facturado.` : c.tipo === "remito" && c.items.some((it) => it.producto_id) ? `Confirmado: ${c.items.filter((it) => it.producto_id).length} insumo(s) ingresados al galpón` : (c.remitos || []).length ? "Confirmado: coincide con los remitos" : "Comprobante confirmado", dif ? 8000 : 3500);
         } catch (e) { toast(e.message, 7000); } finally { fin(); }
       };
     }, "ancho");
@@ -282,7 +279,7 @@ Vistas.comprobantes = function () {
   $("#bPdf").onclick = () => document.getElementById("fDoc").click();
   $("#bCtl").onclick = () => Control.abrir();
   $("#bWeb").onclick = () => Auto.panel();
-  $("#bMan").onclick = async () => { const c = await guardar("comprobantes", { id: uid(), tipo: "factura", estado: "borrador", origen: "manual", items: [], archivos: [], mueve_stock: true, moneda: "ARS", fecha: hoy() }); Comprobantes.revisar(c); };
+  $("#bMan").onclick = async () => { const c = await guardar("comprobantes", { id: uid(), tipo: "factura", estado: "borrador", origen: "manual", items: [], archivos: [], mueve_stock: false, moneda: "ARS", fecha: hoy() }); Comprobantes.revisar(c); };
   $("#fE").onchange = (e) => { f.estado = e.target.value; Vistas.comprobantes(); };
   $("#fTi").onchange = (e) => { f.tipo = e.target.value; Vistas.comprobantes(); };
   $("#fP").onchange = (e) => { f.prov = e.target.value; Vistas.comprobantes(); };
