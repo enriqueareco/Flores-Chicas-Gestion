@@ -9,7 +9,7 @@ const Auto = {
   /* Páginas de clientes de los proveedores */
   PORTALES: [
     { clave: "baya", nombre: "Baya Casal", proveedor: "Baya Casal", url: "https://extranet.ebayacasal.com.ar/ctacteA/" },
-    { clave: "ceres", nombre: "Ceres Tolvas", proveedor: "Ceres Tolvas", url: "https://www.redcerestolvas.com.ar/soycliente/panel.php" },
+    { clave: "ceres", nombre: "Ceres Tolvas", proveedor: "Ceres Tolvas", url: "https://www.redcerestolvas.com.ar/soycliente/comprobantes.php?cuenta=&cliente=&cuit=&domicilio=&localidad=" },
     { clave: "agrolob", nombre: "Agronomía Lobería", proveedor: "Agronomia Loberia", url: "https://agronomialoberia.agrosistemasweb.com.ar/as/report" },
   ],
   ventanas: new Map(), /* ventana abierta por el programa → origen esperado */
@@ -29,6 +29,11 @@ const Auto = {
       m.querySelector("#mNo").onclick = close;
       m.querySelectorAll("[data-portal]").forEach((b) => (b.onclick = () => { if (Auto.abrir(b.dataset.portal)) b.textContent = "✓ " + b.textContent.replace(/^✓ /, ""); }));
     });
+  },
+  faltan(portal, items) {
+    const dig = (x) => soloDig(x).replace(/^0+/, "");
+    const prov = buscarProveedor(portal.proveedor, null);
+    return items.filter((it) => !S.d.comprobantes.some((c) => (it.ref && (c.archivos || []).some((a) => a.ref === it.ref && a.fuente === portal.nombre)) || (prov && it.numero && c.proveedor_id === prov.id && dig(c.numero) && dig(c.numero) === dig(it.numero))));
   },
   async sha256(bytes) { const h = await crypto.subtle.digest("SHA-256", bytes); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); },
   tipoDe(bytes, nombre) {
@@ -81,10 +86,12 @@ const Auto = {
 /* Recibe los archivos que manda la pestaña del proveedor: solo de pestañas que abrió el programa y desde la página esperada */
 window.addEventListener("message", async (ev) => {
   const m = ev.data;
-  if (!m || m.tipo !== "fc-facturas") return;
+  if (!m || (m.tipo !== "fc-facturas" && m.tipo !== "fc-consultar")) return;
   const v = Auto.ventanas.get(ev.source);
   const responder = (x) => { try { ev.source?.postMessage({ tipo: "fc-resultado", id: m.id, ...x }, ev.origin); } catch (e) {} };
   if (!v || v.origen !== ev.origin) return;
+  /* Antes de bajar los PDF: cuáles de la lista ya están cargados (por referencia de la página o por número) */
+  if (m.tipo === "fc-consultar") { responder({ faltan: Auto.faltan(v.portal, m.items || []) }); return; }
   if (DB.modo === "nube" && !DB.usuario) { responder({ error: "El programa no tiene la sesión iniciada." }); return; }
   try { responder({ resultado: await Auto.recibir({ ...m, fuente: v.portal.nombre, proveedor: v.portal.proveedor }) }); } catch (e) { responder({ error: e.message }); }
 });
