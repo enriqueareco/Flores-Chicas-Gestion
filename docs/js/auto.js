@@ -3,19 +3,33 @@
    Una tarea programada abre las páginas de los proveedores en el navegador de la app de Claude,
    donde Alberto ya inició sesión. Desde esa pestaña baja los PDF y se los pasa al programa con
    postMessage: el archivo va directo de una pestaña a la otra, sin pasar por ningún otro lado.
-   El programa solo acepta archivos que traen el permiso de un solo uso que generó él mismo (dura 1 hora)
-   y que vienen de una página habilitada. Las facturas quedan como borrador para revisar. */
+   El programa solo acepta archivos de pestañas que abrió él mismo (con un clic) y que están en la página
+   esperada del proveedor. Las facturas quedan como borrador para revisar. */
 const Auto = {
-  ORIGEN_APP: location.origin,
-  /* Genera el permiso de un solo uso y habilita las páginas de las que se aceptan archivos */
-  preparar(origenes = []) {
-    const tok = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const o = { tok, hasta: Date.now() + 3600e3, origenes: [...new Set(origenes.map((u) => new URL(u).origin))] };
-    localStorage.setItem("fc-auto", JSON.stringify(o));
-    return tok;
+  /* Páginas de clientes de los proveedores */
+  PORTALES: [
+    { clave: "baya", nombre: "Baya Casal", proveedor: "Baya Casal", url: "https://extranet.ebayacasal.com.ar/ctacteA/" },
+    { clave: "ceres", nombre: "Ceres Tolvas", proveedor: "Ceres Tolvas", url: "https://www.redcerestolvas.com.ar/soycliente/panel.php" },
+    { clave: "agrolob", nombre: "Agronomía Lobería", proveedor: "Agronomia Loberia", url: "https://agronomialoberia.agrosistemasweb.com.ar/as/report" },
+  ],
+  ventanas: new Map(), /* ventana abierta por el programa → origen esperado */
+  /* Abre la página de un proveedor en una pestaña nueva. Solo esas pestañas pueden pasarle archivos al programa. */
+  abrir(clave) {
+    const p = this.PORTALES.find((x) => x.clave === clave); if (!p) return false;
+    const w = window.open(p.url, "_blank"); if (!w) { toast("El navegador bloqueó la pestaña nueva."); return false; }
+    this.ventanas.set(w, { origen: new URL(p.url).origin, portal: p });
+    return true;
   },
-  vigente() { try { const o = JSON.parse(localStorage.getItem("fc-auto") || "null"); return o && o.hasta > Date.now() ? o : null; } catch (e) { return null; } },
-  terminar() { localStorage.removeItem("fc-auto"); },
+  /* Panel con un botón por proveedor (la tarea diaria los toca para abrir cada página) */
+  panel() {
+    modal(`<h4>🌐 Facturas en las páginas de los proveedores</h4>
+      <div class="small muted">Abre la página de cada proveedor en una pestaña nueva. Desde ahí se bajan las facturas nuevas y quedan en Comprobantes para revisar. Tenés que haber entrado antes a cada página en este navegador.</div>
+      <div class="col">${this.PORTALES.map((p) => `<button data-portal="${p.clave}" id="auto-${p.clave}">Abrir ${esc(p.nombre)}</button>`).join("")}</div>
+      <div class="pie"><button id="mNo">Cerrar</button></div>`, (m, close) => {
+      m.querySelector("#mNo").onclick = close;
+      m.querySelectorAll("[data-portal]").forEach((b) => (b.onclick = () => { if (Auto.abrir(b.dataset.portal)) b.textContent = "✓ " + b.textContent.replace(/^✓ /, ""); }));
+    });
+  },
   async sha256(bytes) { const h = await crypto.subtle.digest("SHA-256", bytes); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); },
   tipoDe(bytes, nombre) {
     const s = String.fromCharCode(...bytes.slice(0, 5));
@@ -64,14 +78,13 @@ const Auto = {
   },
 };
 
-/* Recibe los archivos que manda la pestaña del proveedor */
+/* Recibe los archivos que manda la pestaña del proveedor: solo de pestañas que abrió el programa y desde la página esperada */
 window.addEventListener("message", async (ev) => {
   const m = ev.data;
   if (!m || m.tipo !== "fc-facturas") return;
-  const o = Auto.vigente();
+  const v = Auto.ventanas.get(ev.source);
   const responder = (x) => { try { ev.source?.postMessage({ tipo: "fc-resultado", id: m.id, ...x }, ev.origin); } catch (e) {} };
-  if (!o || m.tok !== o.tok) { responder({ error: "Permiso vencido o inválido." }); return; }
-  if (!o.origenes.includes(ev.origin)) { responder({ error: "Página no habilitada: " + ev.origin }); return; }
+  if (!v || v.origen !== ev.origin) return;
   if (DB.modo === "nube" && !DB.usuario) { responder({ error: "El programa no tiene la sesión iniciada." }); return; }
-  try { responder({ resultado: await Auto.recibir(m) }); } catch (e) { responder({ error: e.message }); }
+  try { responder({ resultado: await Auto.recibir({ ...m, fuente: v.portal.nombre, proveedor: v.portal.proveedor }) }); } catch (e) { responder({ error: e.message }); }
 });
