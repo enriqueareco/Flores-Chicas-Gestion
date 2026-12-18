@@ -7,6 +7,7 @@ Si pasó más de un día, hacerla (unos minutos) y contarle a Alberto en una lí
 
 Se usa **Claude in Chrome** (su Chrome, donde ya inició sesión en el programa y en cada página de proveedor).
 Nunca se escriben contraseñas: si una página pide entrar de nuevo, se avisa y se sigue con las demás.
+Los comprobantes bajados de la web que Alberto elimina quedan anotados en `comprobantes/_auto/descartados.json` y no se vuelven a bajar.
 Las facturas **no mueven stock** (eso lo hacen los remitos): sirven para controlar que lo remitido se haya facturado.
 
 Los PDF pasan de la pestaña del proveedor al programa con `postMessage`. El programa solo los acepta de pestañas que abrió él mismo
@@ -19,6 +20,8 @@ se leen con IA y no se repiten (misma referencia, mismo archivo o mismo proveedo
    `https://enriqueareco.github.io/Flores-Chicas-Gestion/#comprobantes`
 2. Esperar a que cargue (hasta 30 s): `typeof Auto === "object" && !!document.querySelector("#bWeb")`.
    - Si aparece la pantalla de ingreso (`.login`) o el código de dos pasos (`#cdCod`): **error** "Hay que iniciar sesión en el programa en Chrome". Terminar.
+   - No cerrar pestañas a mitad de camino: al cerrar una, Chrome puede deshacer el grupo de pestañas de Claude. Cerrarlas todas al final.
+   - Si una página pide entrar de nuevo, abrir su pantalla de ingreso en una pestaña y pedirle a Alberto que entre él (la tarjeta de ingreso de Claude no funciona en Chrome; nunca escribir contraseñas).
 3. Tocar **🌐 Páginas de proveedores** (`#bWeb`) con un clic real (`computer` left_click con `ref` de `find`), no con JavaScript:
    la pestaña del proveedor tiene que abrirse desde un clic para que el navegador no la bloquee.
 4. Para cada proveedor (`#auto-baya`, `#auto-ceres`, `#auto-agrolob`):

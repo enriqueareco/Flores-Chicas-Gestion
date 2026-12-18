@@ -34,10 +34,27 @@ const Auto = {
       m.querySelectorAll("[data-portal]").forEach((b) => (b.onclick = () => { if (Auto.abrir(b.dataset.portal)) b.textContent = "✓ " + b.textContent.replace(/^✓ /, ""); }));
     });
   },
-  faltan(portal, items) {
+  /* Comprobantes bajados de la web que Alberto eliminó: no se vuelven a bajar.
+     Se guardan en un archivo del depósito, así vale desde cualquier aparato. */
+  DESC: "_auto/descartados.json",
+  _desc: null,
+  async descartados() {
+    if (this._desc) return this._desc;
+    try { const b = await DB.bajar("comprobantes", this.DESC); this._desc = b ? JSON.parse(await b.text()) : []; } catch (e) { this._desc = []; }
+    return this._desc;
+  },
+  async descartar(c) {
+    const arch = (c.archivos || []).find((a) => a.fuente || a.ref); if (c.origen !== "web" || !arch) return;
+    const l = await this.descartados();
+    l.push({ fuente: arch.fuente || null, ref: arch.ref || null, numero: c.numero || null, proveedor_id: c.proveedor_id || null, tipo: c.tipo, fecha: c.fecha || null, eliminado: new Date().toISOString() });
+    this._desc = l;
+    try { await DB.subir("comprobantes", this.DESC, new Blob([JSON.stringify(l)], { type: "application/json" })); } catch (e) { console.warn("No se pudo guardar la lista de descartados", e); }
+  },
+  faltan(portal, items, desc = []) {
     const dig = (x) => soloDig(x).replace(/^0+/, "");
     const prov = buscarProveedor(portal.proveedor, null);
-    return items.filter((it) => !S.d.comprobantes.some((c) => (it.ref && (c.archivos || []).some((a) => a.ref === it.ref && a.fuente === portal.nombre)) || (prov && it.numero && c.proveedor_id === prov.id && dig(c.numero) && dig(c.numero) === dig(it.numero))));
+    const fuera = (it) => desc.some((d) => (it.ref && d.ref === it.ref && d.fuente === portal.nombre) || (prov && it.numero && d.proveedor_id === prov.id && mismoNumeroComp(d.numero, it.numero)));
+    return items.filter((it) => !fuera(it) && !S.d.comprobantes.some((c) => (it.ref && (c.archivos || []).some((a) => a.ref === it.ref && a.fuente === portal.nombre)) || (prov && it.numero && c.proveedor_id === prov.id && dig(c.numero) && dig(c.numero) === dig(it.numero))));
   },
   async sha256(bytes) { const h = await crypto.subtle.digest("SHA-256", bytes); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); },
   tipoDe(bytes, nombre) {
@@ -97,7 +114,7 @@ window.addEventListener("message", async (ev) => {
   /* Antes de bajar los PDF: cuáles de la lista ya están cargados (por referencia de la página o por número) */
   if (m.tipo === "fc-consultar") {
     try { const u = JSON.parse(localStorage.getItem("fc-ultima-busqueda") || "{}"); u[v.portal.clave] = new Date().toISOString(); localStorage.setItem("fc-ultima-busqueda", JSON.stringify(u)); } catch (e) {}
-    responder({ faltan: Auto.faltan(v.portal, m.items || []) }); return;
+    responder({ faltan: Auto.faltan(v.portal, m.items || [], await Auto.descartados()) }); return;
   }
   if (DB.modo === "nube" && !DB.usuario) { responder({ error: "El programa no tiene la sesión iniciada." }); return; }
   try { responder({ resultado: await Auto.recibir({ ...m, fuente: v.portal.nombre, proveedor: v.portal.proveedor }) }); } catch (e) { responder({ error: e.message }); }

@@ -205,6 +205,7 @@ const Comprobantes = {
       $("#mNo").onclick = close;
       $("#cDel").onclick = async () => {
         if (!(await confirmar("¿Eliminar este comprobante y sus imágenes? Si era un remito confirmado, sus cantidades salen del stock."))) return;
+        if (c.origen === "web") await Auto.descartar(c); /* que la búsqueda en las páginas no lo vuelva a traer */
         for (const a of c.archivos || []) await DB.borrarArchivo("comprobantes", a.path).catch(() => {});
         await borrar("comprobantes", c.id); close(); refrescar(); toast("Comprobante eliminado");
       };
