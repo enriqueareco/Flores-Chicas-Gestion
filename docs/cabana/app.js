@@ -1,6 +1,6 @@
 'use strict';
 /* ================= Base de datos (SQLite dentro del navegador) ================= */
-const VERSION = '2.0';
+const VERSION = '2.1';
 let Nube = {on:false}, soloMira = () => false; // la versión web los reemplaza en 09_nube.js
 const App = { SQL:null, db:null, demo:false, ix:null, imp:null, carpeta:null, ultimaCopia:null };
 
@@ -1155,7 +1155,7 @@ const editaEnTelefono = () => { try { return localStorage.getItem('cabana-editar
 soloMira = () => Nube.on && !App.demo && (Nube.rol!=='admin' || (esTelefono() && !editaEnTelefono()) || !!Nube.conflicto);
 
 /* ---- pantallas ---- */
-function pantallaIngreso(msg){ document.body.classList.add('cerrado'); $('#pagina').innerHTML = `<div class="ingreso"><h1>Cabaña Flores Chicas</h1><p>Ingresá con el mismo usuario de la app del campo.</p>${msg?`<p class="aviso-caja mal">${esc(msg)}</p>`:''}${navigator.onLine?'':'<p class="aviso-caja">No hay internet. Para ingresar por primera vez hace falta conexión.</p>'}
+function pantallaIngreso(msg){ document.body.classList.add('cerrado'); $('#pagina').innerHTML = `<div class="ingreso"><h1>Ingresá a la cabaña</h1><p>Usá el mismo usuario de la app del campo.</p>${msg?`<p class="aviso-caja mal">${esc(msg)}</p>`:''}${navigator.onLine?'':'<p class="aviso-caja">No hay internet. Para ingresar por primera vez hace falta conexión.</p>'}
   <form id="fIngreso" class="form"><label>Correo<input type="email" name="correo" autocomplete="username" required></label><label>Contraseña<input type="password" name="clave" autocomplete="current-password" required></label><p><button class="btn pri" type="submit">Ingresar</button></p></form><div id="msgIngreso"></div></div>`; pintarEstado(); }
 function pantallaCodigo(){ document.body.classList.add('cerrado'); $('#pagina').innerHTML = `<div class="ingreso"><h1>Código de seguridad</h1><p>Abrí tu app de autenticación y poné los 6 números.</p><form id="fCodigo" class="form"><label>Código<input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><p><button class="btn pri" type="submit">Continuar</button></p></form><div id="msgIngreso"></div></div>`; }
 document.addEventListener('submit', async e => { const f = e.target; if(!['fIngreso','fCodigo'].includes(f.id)) return; e.preventDefault(); const d = Object.fromEntries(new FormData(f)), b = f.querySelector('button'), malo = t => { $('#msgIngreso').innerHTML = `<p class="aviso-caja mal">${esc(t)}</p>`; b.disabled = false; }; b.disabled = true;
