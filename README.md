@@ -127,3 +127,20 @@ No hace falta tocar la función de IA en esta actualización.
 - Recibir fotos de comprobantes y audios por WhatsApp. Hace falta una cuenta de WhatsApp Business (Meta) y un servicio de transcripción para los audios.
 - Márgenes por lote: rinde × precio menos costos.
 - Gestión ganadera y de la cabaña.
+
+## Cabaña
+
+`docs/cabana/` es otra aplicación: vacas, toros y partos de la cabaña. Usa los mismos usuarios que esta y se abre agregando `cabana/` a la dirección.
+
+- La base completa queda guardada en cada equipo, así que funciona sin internet. Al abrirla con señal, baja sola la última versión.
+- En la nube, la base está en un depósito privado de Supabase. Cada cambio guarda una versión nueva y se puede volver a una anterior.
+- El código es público, pero **los datos del rodeo no están en este repositorio**.
+
+**Puesta en marcha:** en Supabase, **SQL Editor → New query**, pegar todo `supabase/migracion_06_cabana.sql` y tocar **Run**. El primer usuario creado queda como `admin`. Al resto se lo autoriza a mano, así:
+
+```sql
+insert into cabana_usuarios(user_id, rol)
+select id, 'consulta' from auth.users where email = 'correo@ejemplo.com';
+```
+
+`consulta` mira, analiza y descarga. `admin` además carga y corrige.
