@@ -178,6 +178,7 @@ Deno.serve(async (req) => {
     });
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return json({ error: "Iniciá sesión para usar esta función." }, 401);
+    if (user.app_metadata?.solo_cabana === "si") return json({ error: "Tu usuario es solo de la cabaña." }, 403); // invitados de la cabaña (migración 07)
     /* Si la cuenta tiene verificación en dos pasos, la sesión tiene que haber puesto el código */
     if ((user.factors ?? []).some((f: { status: string }) => f.status === "verified") && nivelSesion(req) !== "aal2") {
       return json({ error: "Falta el código de verificación en dos pasos. Recargá la página e ingresalo." }, 401);

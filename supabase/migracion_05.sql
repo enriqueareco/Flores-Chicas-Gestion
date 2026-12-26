@@ -69,4 +69,13 @@ drop policy if exists "dos pasos archivos" on storage.objects;
 create policy "dos pasos archivos" on storage.objects as restrictive for all to authenticated
   using ((select public.dos_pasos_ok())) with check ((select public.dos_pasos_ok()));
 
+-- Si ya se corrió la migración 07, el historial también queda cerrado para los invitados de la cabaña
+do $$
+begin
+  if to_regprocedure('public.es_del_campo()') is not null then
+    drop policy if exists "solo gente del campo" on public.historial;
+    create policy "solo gente del campo" on public.historial as restrictive for all to authenticated using ((select public.es_del_campo())) with check ((select public.es_del_campo()));
+  end if;
+end $$;
+
 notify pgrst, 'reload schema';

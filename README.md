@@ -130,17 +130,20 @@ No hace falta tocar la función de IA en esta actualización.
 
 ## Cabaña
 
-`docs/cabana/` es otra aplicación: vacas, toros y partos de la cabaña. Usa los mismos usuarios que esta y se abre agregando `cabana/` a la dirección.
+`docs/cabana/` es otra aplicación: vacas, toros y partos de la cabaña. Se abre agregando `cabana/` a la dirección.
 
 - La base completa queda guardada en cada equipo, así que funciona sin internet. Al abrirla con señal, baja sola la última versión.
 - En la nube, la base está en un depósito privado de Supabase. Cada cambio guarda una versión nueva y se puede volver a una anterior.
 - El código es público, pero **los datos del rodeo no están en este repositorio**.
 
-**Puesta en marcha:** en Supabase, **SQL Editor → New query**, pegar todo `supabase/migracion_06_cabana.sql` y tocar **Run**. El primer usuario creado queda como `admin`. Al resto se lo autoriza a mano, así:
+**Puesta en marcha:** en Supabase, **SQL Editor → New query**, correr `supabase/migracion_06_cabana.sql` y después `supabase/migracion_07_personas.sql`. Publicar también la función `supabase/functions/cabana-registro`. El primer usuario creado queda como `admin`.
 
-```sql
-insert into cabana_usuarios(user_id, rol)
-select id, 'consulta' from auth.users where email = 'correo@ejemplo.com';
-```
+**Personas:** el `admin` autoriza los correos desde la app, en **Personas**. Cada persona recibe un link propio, que sirve una vez y vence a los 14 días. El alta libre de usuarios en Supabase tiene que seguir apagada.
 
-`consulta` mira, analiza y descarga. `admin` además carga y corrige.
+| Perfil | Qué puede hacer |
+|---|---|
+| `admin` | Todo, incluso autorizar personas y volver a versiones anteriores |
+| `carga` | Mirar, descargar, cargar planillas y corregir datos |
+| `consulta` | Mirar y analizar, sin descargar |
+
+Quien se registra por la cabaña no puede entrar a los datos de la app del campo: lo impiden las reglas "solo gente del campo" de la migración 07. Si se agrega una tabla nueva al campo, hay que volver a correr esa migración para que también quede cerrada.
