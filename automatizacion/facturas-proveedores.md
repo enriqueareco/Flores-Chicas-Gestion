@@ -22,6 +22,13 @@ se leen con IA y no se repiten (misma referencia, mismo archivo o mismo proveedo
    - Si aparece la pantalla de ingreso (`.login`) o el código de dos pasos (`#cdCod`): **error** "Hay que iniciar sesión en el programa en Chrome". Terminar.
    - No cerrar pestañas a mitad de camino: al cerrar una, Chrome puede deshacer el grupo de pestañas de Claude. Cerrarlas todas al final.
    - Si una página pide entrar de nuevo, abrir su pantalla de ingreso en una pestaña y pedirle a Alberto que entre él (la tarjeta de ingreso de Claude no funciona en Chrome; nunca escribir contraseñas).
+   - Pantallas de ingreso: Bayá `https://extranet.ebayacasal.com.ar/`, Ceres `https://www.redcerestolvas.com.ar/soycliente/`
+     (si la sesión venció, `panel.php` lleva a una página "File not found"), Agronomía Lobería la abre sola.
+     Conviene abrirlas **en las mismas pestañas que abrió el programa**, así siguen conectadas con él.
+     Bayá pierde esa conexión al entrar (`window.opener` queda vacío): después del ingreso, abrir Bayá de nuevo desde el panel.
+     En Ceres, después del ingreso tocar el enlace **Comprobantes** del menú.
+   - Si el programa no responde a la consulta ("El programa no respondió") puede ser un corte momentáneo con la base:
+     probar en la pestaña del programa `await DB.sb.from("lotes").select("id").limit(1)` y repetir el script cuando ande.
 3. Tocar **🌐 Páginas de proveedores** (`#bWeb`) con un clic real (`computer` left_click con `ref` de `find`), no con JavaScript:
    la pestaña del proveedor tiene que abrirse desde un clic para que el navegador no la bloquee.
 4. Para cada proveedor (`#auto-baya`, `#auto-ceres`, `#auto-agrolob`):
