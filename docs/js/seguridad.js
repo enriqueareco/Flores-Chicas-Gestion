@@ -11,7 +11,7 @@ const Seg = {
   },
   /* true si la cuenta tiene verificación en dos pasos y esta sesión todavía no puso el código */
   async faltaCodigo() {
-    const m = this.mfa(); if (!m || !DB.usuario) return false;
+    const m = this.mfa(); if (!m || !DB.usuario || !navigator.onLine) return false; /* sin internet no se puede verificar: se pide al volver la conexión */
     try { const { data } = await m.getAuthenticatorAssuranceLevel(); return !!data && data.nextLevel === "aal2" && data.currentLevel !== "aal2"; }
     catch (e) { return false; }
   },

@@ -55,12 +55,16 @@ Abrí la dirección en Chrome (Android) o Safari (iPhone) e ingresá con tu usua
 - **Android:** menú ⋮ → *Agregar a la pantalla principal*.
 - **iPhone:** botón Compartir → *Agregar a inicio*.
 
+**Sin internet.** Igual que el programa de la cabaña: una vez abierto con internet, el programa y los datos quedan guardados en el equipo y abre sin señal. Lo que se carga sin internet (labores, órdenes, fotos de remitos) queda en espera y se sube solo cuando vuelve la conexión; las fotos se leen con IA en ese momento. El cartel de arriba muestra el estado: *Al día*, *Sin señal* o cuántos cambios faltan subir (tocándolo se ven los detalles). El mapa satelital guarda lo que se va mirando; para tener todos los lotes de una vez: **☰ → Bajar el mapa de los lotes** (conviene con wifi).
+
 ### 6. Pasar los lotes del mapa anterior
 
 1. En el archivo `Campo_Flores_Chicas.html` anterior, entrá a **Proyecto → Exportar proyecto completo**.
 2. En la app nueva, entrá a **☰ → Importar datos** y elegí ese archivo. Se pasan los lotes, los sectores, los cultivos y los mapas de rinde.
 
 ## Actualizaciones
+
+**Antes de publicar cualquier cambio** en `docs/`, correr `python3 herramientas/version_sw.py`: actualiza la lista de archivos que se guardan en el equipo y su versión. Así cada teléfono y computadora baja solo lo que cambió y pasa a la versión nueva la próxima vez que tenga internet.
 
 Cuando una versión nueva necesita cambios en la base o en la función de IA, se avisa acá.
 

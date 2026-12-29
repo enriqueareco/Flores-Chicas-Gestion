@@ -24,6 +24,7 @@ Vistas.cargar = function () {
 (async () => {
   await Cache.abrir();
   await DB.iniciar();
+  await Red.iniciar();
   document.getElementById("modoChip").hidden = DB.modo !== "local";
   document.getElementById("btnCuenta").onclick = menuCuenta;
   if (DB.modo === "nube") {
@@ -36,7 +37,7 @@ Vistas.cargar = function () {
     await cargarDatos();
     S.esquemaOk = S.esquemaOk && (await DB.esquemaAlDia());
     /* La primera vez, cargar las labores habituales en el catálogo (sin precio) */
-    if (S.esquemaOk && !S.d.labores_tipo.length) {
+    if (S.esquemaOk && !Red.sinConexion && !S.d.labores_tipo.length) {
       const filas = CATALOGO_INICIAL.map(([nombre, categoria]) => ({ id: uid(), nombre, categoria, precios: [], insumos: [], activo: true }));
       await DB.guardarVarios("labores_tipo", filas); S.d.labores_tipo = filas;
     }
@@ -60,6 +61,29 @@ Vistas.cargar = function () {
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) { oculto = Date.now(); return; }
     if (DB.modo !== "nube" || Date.now() - oculto < 60000 || document.querySelector(".modal-bg") || S.drawing || S.editing) return;
-    try { await DB.renovar(); if (await Seg.faltaCodigo()) await Seg.pantallaCodigo(); await cargarDatos(); dibujarLotes(); Infra.dibujar(); refrescar(); } catch (e) {}
+    try { if (navigator.onLine) { await DB.renovar(); if (await Seg.faltaCodigo()) await Seg.pantallaCodigo(); } await Red.sincronizar(); } catch (e) {}
   });
+  if (DB.modo === "nube" && Red.cola.length && navigator.onLine) Red.programar(2000);
+
+  /* El programa queda guardado en el equipo (abre sin internet) y se actualiza solo a la última versión */
+  if ("serviceWorker" in navigator && DB.modo === "nube" && (location.protocol === "https:" || location.hostname === "localhost")) {
+    /* Versión con la que abrió esta página (null si abrió sin service worker, la primera vez) */
+    const sw = navigator.serviceWorker;
+    let cargada = null, recargando = false, avisado = false;
+    const preguntar = () => new Promise((res) => {
+      const ctl = sw.controller; if (!ctl) return res(null);
+      const t = setTimeout(() => res(null), 3000);
+      const f = (e) => { if (e.data?.tipo === "version") { clearTimeout(t); sw.removeEventListener("message", f); res(e.data.v); } };
+      sw.addEventListener("message", f); ctl.postMessage("version");
+    });
+    const abrioControlada = !!sw.controller;
+    if (abrioControlada) cargada = await preguntar();
+    sw.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && navigator.onLine) r.update().catch(() => {}); })).catch((e) => console.warn("sw", e));
+    sw.addEventListener("controllerchange", async () => {
+      const v = await preguntar();
+      if (!abrioControlada || !v || v === cargada || recargando) return; /* primera instalación, o la misma versión: nada que hacer */
+      if (document.querySelector(".modal-bg") || S.drawing || S.editing || Red.ocupado) { if (!avisado) toast("Hay una versión nueva del programa: se usa la próxima vez que lo abras.", 6000); avisado = true; return; }
+      recargando = true; location.reload();
+    });
+  }
 })();

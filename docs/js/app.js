@@ -313,12 +313,32 @@ async function guardar(t, fila) {
   await DB.guardar(t, fila);
   const arr = S.d[t]; const i = arr.findIndex((x) => x.id === fila.id);
   if (i >= 0) arr[i] = fila; else arr.push(fila);
+  Red.guardarCopia();
   return fila;
 }
-async function borrar(t, id) { await DB.borrar(t, id); S.d[t] = S.d[t].filter((x) => x.id !== id); }
+async function borrar(t, id) { await DB.borrar(t, id); S.d[t] = S.d[t].filter((x) => x.id !== id); Red.guardarCopia(); }
+/* Trae los datos de la nube y deja una copia en el equipo. Sin internet usa la copia del equipo. */
 async function cargarDatos() {
-  const r = await Promise.all(Object.keys(S.d).map((t) => DB.listar(t).catch((e) => { if (t === "labores_tipo" || t === "infra") { S.esquemaOk = false; return []; } throw e; })));
+  if (DB.modo === "nube" && Red.cola.length && navigator.onLine) { try { await Red.subirCola(); } catch (e) {} }
+  let r;
+  try {
+    if (DB.modo === "nube" && Red.cola.length) throw Object.assign(new Error("Hay cambios sin subir"), { red: true }); /* no pisar lo que todavía no subió */
+    r = await Promise.all(Object.keys(S.d).map((t) => DB.listar(t).catch((e) => { if (!e.red && (t === "labores_tipo" || t === "infra")) { S.esquemaOk = false; return []; } throw e; })));
+  } catch (e) {
+    if (DB.modo !== "nube" || !(e.red || Red.esDeRed(e))) throw e;
+    const copia = await Red.leerCopia();
+    if (!copia) throw new Error("No hay internet y este equipo todavía no tiene los datos guardados. Abrí el programa una vez con internet.");
+    Red.sinConexion = true;
+    r = Object.keys(S.d).map((t) => copia[t] || []);
+    Object.keys(S.d).forEach((t, i) => (S.d[t] = r[i]));
+    normalizarDatos(); Red.pintar();
+    return;
+  }
   Object.keys(S.d).forEach((t, i) => (S.d[t] = r[i]));
+  normalizarDatos();
+  Red.sinConexion = false; Red.guardarCopia(new Date().toISOString()); Red.pintar();
+}
+function normalizarDatos() {
   for (const l of S.d.lotes) l.subs = l.subs || [];
   for (const p of S.d.productos) p.alias = p.alias || [];
   for (const p of S.d.proveedores) p.alias = p.alias || [];
@@ -471,6 +491,9 @@ async function menuCuenta() {
     ${nube ? `<h2>Seguridad</h2>
     <div class="row" style="justify-content:space-between"><span class="small">Verificación en dos pasos: ${dosPasos ? '<b style="color:var(--ok)">activada</b>' : '<b style="color:var(--danger)">no activada</b>'}</span>${dosPasos ? '<button class="ghost small" id="cMfaNo">Quitar</button>' : '<button class="primary small" id="cMfa">Activar</button>'}</div>
     <button id="cClave">Cambiar contraseña</button>` : ""}
+    ${nube ? `<h2>Sin internet</h2>
+    <div class="small muted">Los datos quedan guardados en este equipo y el programa abre sin internet. Lo que cargues sin señal se sube solo cuando vuelve la conexión. ${esc(Red.texto().t)}${Red.fecha ? `. Datos bajados el ${esc(new Date(Red.fecha).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }))}` : ""}. ${esc(MapaSinRed.texto())}</div>
+    <button id="cMapa">Bajar el mapa de los lotes para verlo sin internet</button>` : ""}
     <h2>Copia de seguridad</h2>
     <div class="small muted">Baja a esta computadora todos los datos y archivos (fotos de comprobantes, mapas de rinde, prescripciones) en un solo .zip. ${esc(Copia.texto())} Guardala también en un pendrive o disco externo.</div>
     <div class="col">
@@ -493,6 +516,7 @@ async function menuCuenta() {
     };
     $("#cImp").onclick = () => { close(); document.getElementById("fProj").click(); };
     $("#cCopia").onclick = () => { close(); Copia.descargar(); };
+    if ($("#cMapa")) $("#cMapa").onclick = () => { close(); MapaSinRed.bajar(); };
     if ($("#cMfa")) $("#cMfa").onclick = () => { close(); Seg.activar(); };
     if ($("#cMfaNo")) $("#cMfaNo").onclick = () => { close(); Seg.desactivar(); };
     $("#cGeo").onclick = () => { exportarGeojson(); close(); };
@@ -551,7 +575,7 @@ function exportarGeojson() {
 function pantallaIngreso() {
   return new Promise((res) => {
     const d = document.createElement("div"); d.className = "login";
-    d.innerHTML = `<form class="box" id="fLogin"><h1>Flores Chicas</h1><div class="muted small">Gestión agrícola · ingresá con tu cuenta</div>
+    d.innerHTML = `<form class="box" id="fLogin"><h1>Flores Chicas</h1><div class="muted small">Gestión agrícola · ingresá con tu cuenta</div>${navigator.onLine ? "" : '<div class="aviso small">No hay internet. Para ingresar por primera vez en este equipo hace falta conexión.</div>'}
       <div class="field"><label class="lbl" for="lgMail">Correo</label><input type="email" id="lgMail" autocomplete="username" required></div>
       <div class="field"><label class="lbl" for="lgClave">Contraseña</label><input type="password" id="lgClave" autocomplete="current-password" required></div>
       <div id="lgErr" class="small" style="color:var(--danger)"></div>

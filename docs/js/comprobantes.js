@@ -45,13 +45,20 @@ const Comprobantes = {
   },
   async leer(c, sufijo = "") {
     if (DB.modo === "local") return;
+    /* Sin internet: queda para leer con IA cuando vuelva la conexión */
+    if (!navigator.onLine || Red.sinConexion) {
+      c.ia = { ...(c.ia || {}), pendiente: true }; c.ia_error = null;
+      try { await guardar("comprobantes", c); } catch (e) {}
+      toast("Sin internet: el comprobante quedó guardado y se lee con IA cuando vuelva la conexión.", 6000);
+      return;
+    }
     const fin = cargando("Leyendo el comprobante con IA" + sufijo + "…");
     try {
       const r = await DB.ia("comprobante", { archivos: c.archivos, tipo_sugerido: c.tipo_sugerido || null, contexto: {
         proveedores: S.d.proveedores.slice(0, 300).map((p) => ({ id: p.id, nombre: p.nombre, cuit: p.cuit, otros_nombres: (p.alias || []).map((a) => a.texto ?? a).slice(0, 6) })),
         productos: S.d.productos.slice(0, 400).map((p) => ({ id: p.id, nombre: p.nombre, tipo: p.tipo, principio_activo: p.principio_activo, concentracion: p.concentracion, unidad: p.unidad, otros_nombres: (p.alias || []).map((a) => a.texto ?? a).slice(0, 10) })),
       } });
-      const d = r.datos || {}; c.ia = c.ia?.conciliado ? { ...d, conciliado: c.ia.conciliado } : d;
+      const d = r.datos || {}; c.ia = c.ia?.conciliado ? { ...d, conciliado: c.ia.conciliado } : d; /* sin "pendiente" */
       c.tipo = d.tipo || c.tipo; c.letra = d.letra || null; c.numero = d.numero || null; c.fecha = d.fecha || null;
       c.moneda = d.moneda || "ARS"; c.tipo_cambio = d.tipo_cambio || null; c.total = d.total ?? null;
       c.proveedor_nombre = d.proveedor?.nombre || null; c.cuit = soloDig(d.proveedor?.cuit) || null;
@@ -67,7 +74,10 @@ const Comprobantes = {
       c.ia_error = null;
       c.campana = campanaDeFecha(c.fecha);
       await guardar("comprobantes", c);
-    } catch (e) { c.ia_error = e.message; try { await guardar("comprobantes", c); } catch (e2) {} toast("No pude leerlo automáticamente: " + e.message + ". Completalo a mano.", 8000); }
+    } catch (e) {
+      if (e.red || Red.esDeRed(e)) { c.ia = { ...(c.ia || {}), pendiente: true }; try { await guardar("comprobantes", c); } catch (e2) {} toast("Se cortó internet: el comprobante quedó guardado y se lee con IA cuando vuelva la conexión.", 6000); return; }
+      c.ia_error = e.message; try { await guardar("comprobantes", c); } catch (e2) {} toast("No pude leerlo automáticamente: " + e.message + ". Completalo a mano.", 8000);
+    }
     finally { fin(); }
   },
   /* Reconoce el insumo de un renglón: por nombre ya visto (seguro) o por sugerencia de la IA (a confirmar) */
@@ -86,6 +96,7 @@ const Comprobantes = {
     let items = (c.items || []).map((x) => (c.estado === "confirmado" || x.producto_id || x.ignorar ? { ...x } : Comprobantes.asignar(x)));
     const prov = proveedorDe(c.proveedor_id);
     modal(`<div class="row" style="justify-content:space-between"><h4>${c.estado === "confirmado" ? "Comprobante" : "Revisar comprobante"}</h4>${c.estado === "confirmado" ? '<span class="pill ok">Confirmado</span>' : '<span class="pill warn">Borrador</span>'}</div>
+      ${c.ia?.pendiente ? `<div class="aviso">Se cargó sin internet: se lee con IA solo cuando vuelva la conexión. También lo podés completar a mano.</div>` : ""}
       ${c.ia_error && !c.ia ? `<div class="aviso">No se pudo leer automáticamente (${esc(c.ia_error)}). Probá <b>Leer de nuevo con IA</b> o completalo mirando la imagen.</div>` : ""}
       ${c.ia?.observaciones ? `<div class="aviso"><b>Para revisar:</b> ${esc(c.ia.observaciones)}</div>` : ""}
       <div class="small muted solo-remito">Remito: proveedor, fecha, número y productos con sus cantidades. Los precios se cargan después, con la factura.</div>
@@ -283,7 +294,7 @@ Vistas.comprobantes = function () {
       <div class="field grow"><label class="lbl" for="fP">Proveedor</label><select id="fP"><option value="">Todos</option>${opciones(S.d.proveedores.filter((p) => p.tipo !== "contratista").sort((a, b) => a.nombre.localeCompare(b.nombre)).map((p) => [p.id, p.nombre]), f.prov)}</select></div>
       <label class="row small"><input type="checkbox" id="fTodas" ${f.todas ? "checked" : ""}> Todas las campañas</label></div>
     ${lista.length ? `<div class="card" style="padding:0"><div class="tablewrap"><table class="t"><tr><th>Fecha</th><th>Comprobante</th><th>Proveedor</th><th class="hide-m">Productos</th><th class="right">Total</th><th>Estado</th></tr>
-      ${lista.map((c) => `<tr class="click" data-c="${c.id}"><td class="num">${fechaAR(c.fecha)}</td><td>${esc(nombreTipoComp(c.tipo))} ${esc(c.letra || "")}<div class="small muted num">${esc(c.numero || "")}${c.origen === "web" ? ' <span title="Bajada automáticamente de la página del proveedor">· 🌐 web</span>' : ""}</div></td><td>${esc(proveedorDe(c.proveedor_id)?.nombre || c.proveedor_nombre || "—")}</td><td class="small hide-m">${(c.items || []).filter((i) => !i.ignorar).slice(0, 3).map((i) => esc(productoDe(i.producto_id)?.nombre || i.descripcion)).join(", ")}${(c.items || []).length > 3 ? "…" : ""}</td><td class="num right">${c.total != null ? fmtM(c.total, c.moneda, 2) : "—"}</td><td>${c.estado === "confirmado" ? pillControl(c, fact) || '<span class="pill ok">Confirmado</span>' : '<span class="pill warn">Revisar</span>'}</td></tr>`).join("")}</table></div></div>`
+      ${lista.map((c) => `<tr class="click" data-c="${c.id}"><td class="num">${fechaAR(c.fecha)}</td><td>${esc(nombreTipoComp(c.tipo))} ${esc(c.letra || "")}<div class="small muted num">${esc(c.numero || "")}${c.origen === "web" ? ' <span title="Bajada automáticamente de la página del proveedor">· 🌐 web</span>' : ""}${c.ia?.pendiente ? ' <span title="Se cargó sin internet: se lee con IA cuando vuelva la conexión">· ⏳ sin leer</span>' : ""}</div></td><td>${esc(proveedorDe(c.proveedor_id)?.nombre || c.proveedor_nombre || "—")}</td><td class="small hide-m">${(c.items || []).filter((i) => !i.ignorar).slice(0, 3).map((i) => esc(productoDe(i.producto_id)?.nombre || i.descripcion)).join(", ")}${(c.items || []).length > 3 ? "…" : ""}</td><td class="num right">${c.total != null ? fmtM(c.total, c.moneda, 2) : "—"}</td><td>${c.estado === "confirmado" ? pillControl(c, fact) || '<span class="pill ok">Confirmado</span>' : '<span class="pill warn">Revisar</span>'}</td></tr>`).join("")}</table></div></div>`
       : `<div class="empty">No hay comprobantes${f.estado || f.prov || f.tipo ? " con ese filtro" : " en esta campaña"}. Sacá una foto de una factura o remito, o subí el PDF de una factura electrónica: se leen el proveedor, los productos, las cantidades y los precios, y vos lo revisás antes de confirmar.</div>`}
   </div>`;
   const $ = (q) => el.querySelector(q);
