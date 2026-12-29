@@ -150,6 +150,31 @@ function preciosDetalle() {
   return out;
 }
 function preciosProductos() { const d = preciosDetalle(); const o = {}; for (const k in d) o[k] = d[k].usd; return o; }
+/* Precio de los insumos para los costos de las labores: promedio ponderado de lo facturado en la campaña de la labor
+   (cantidad × precio de cada factura; las notas de crédito restan). Si en esa campaña no hay facturas del insumo,
+   se usa el último precio facturado o, si no hay, el precio de referencia. */
+let _precCamp = { k: null, m: {} };
+function preciosCampanaDetalle(camp) {
+  const k = `${S.datosV || 0}|${S.d.comprobantes.length}|${S.d.productos.length}`;
+  if (_precCamp.k !== k) _precCamp = { k, m: {} };
+  if (_precCamp.m[camp]) return _precCamp.m[camp];
+  const suma = {};
+  for (const c of S.d.comprobantes) {
+    if (c.estado !== "confirmado" || !["factura", "nota_debito", "otro", "nota_credito"].includes(c.tipo) || (c.campana || campanaDeFecha(c.fecha)) !== camp) continue;
+    const sg = c.tipo === "nota_credito" ? -1 : 1;
+    for (const it of c.items || []) {
+      const q = Number(it.cantidad); if (!it.producto_id || it.ignorar || !it.precio_unitario || !q) continue;
+      const pu = aUSD(Number(it.precio_unitario), c.moneda, Number(c.tipo_cambio)); if (pu == null) continue;
+      const s = (suma[it.producto_id] ??= { q: 0, usd: 0, n: 0 }); s.q += sg * q; s.usd += sg * q * pu; if (sg > 0) s.n++;
+    }
+  }
+  const out = {};
+  for (const [pid, s] of Object.entries(suma)) if (s.q > 1e-9 && s.usd > 0 && s.n) out[pid] = { usd: s.usd / s.q, cant: s.q, origen: `promedio de ${s.n} factura${s.n > 1 ? "s" : ""} de la campaña ${camp}` };
+  const ult = preciosDetalle();
+  for (const pid in ult) if (!out[pid]) out[pid] = { ...ult[pid], origen: ult[pid].origen === "precio de referencia" ? "precio de referencia" : `sin facturas en ${camp}: ${ult[pid].origen}` };
+  return (_precCamp.m[camp] = out);
+}
+function preciosCampana(camp) { const d = preciosCampanaDetalle(camp); const o = {}; for (const k in d) o[k] = d[k].usd; return o; }
 const nombreTipoCompCorto = (t) => ({ factura: "Factura", remito: "Remito", nota_credito: "N. crédito", nota_debito: "N. débito", ajuste: "Ajuste" }[t] || "Comprob.");
 /* Stock del galpón: entra por remitos/facturas confirmados (y ajustes de inventario), sale por labores realizadas */
 /* Inventario inicial: un ajuste marcado como inicio fija el stock de sus insumos en ese momento.
@@ -275,7 +300,7 @@ function editorInsumos(cont, lista, opts = {}) {
   ed.pintar();
   return ed;
 }
-function costoLabor(l, precios = preciosProductos()) {
+function costoLabor(l, precios = preciosCampana(l.campana || campanaDeFecha(l.fecha))) {
   let ins = 0, insFalta = 0;
   for (const i of l.insumos || []) {
     const q = i.cantidad != null ? Number(i.cantidad) : cantidadInsumo(i, l.superficie_ha).cant;
@@ -313,17 +338,25 @@ async function guardar(t, fila) {
   await DB.guardar(t, fila);
   const arr = S.d[t]; const i = arr.findIndex((x) => x.id === fila.id);
   if (i >= 0) arr[i] = fila; else arr.push(fila);
+  S.escrituras = (S.escrituras || 0) + 1; S.datosV = (S.datosV || 0) + 1;
   Red.guardarCopia();
   return fila;
 }
-async function borrar(t, id) { await DB.borrar(t, id); S.d[t] = S.d[t].filter((x) => x.id !== id); Red.guardarCopia(); }
+async function borrar(t, id) { await DB.borrar(t, id); S.d[t] = S.d[t].filter((x) => x.id !== id); S.escrituras = (S.escrituras || 0) + 1; S.datosV = (S.datosV || 0) + 1; Red.guardarCopia(); }
 /* Trae los datos de la nube y deja una copia en el equipo. Sin internet usa la copia del equipo. */
 async function cargarDatos() {
   if (DB.modo === "nube" && Red.cola.length && navigator.onLine) { try { await Red.subirCola(); } catch (e) {} }
   let r;
   try {
     if (DB.modo === "nube" && Red.cola.length) throw Object.assign(new Error("Hay cambios sin subir"), { red: true }); /* no pisar lo que todavía no subió */
-    r = await Promise.all(Object.keys(S.d).map((t) => DB.listar(t).catch((e) => { if (!e.red && (t === "labores_tipo" || t === "infra")) { S.esquemaOk = false; return []; } throw e; })));
+    /* Si mientras se traían los datos se guardó algo en este equipo, lo traído puede ser anterior a ese cambio:
+       se vuelve a pedir, y si sigue cambiando se deja lo que hay en pantalla */
+    for (let intento = 0; ; intento++) {
+      const antes = S.escrituras || 0;
+      r = await Promise.all(Object.keys(S.d).map((t) => DB.listar(t).catch((e) => { if (!e.red && (t === "labores_tipo" || t === "infra")) { S.esquemaOk = false; return []; } throw e; })));
+      if ((S.escrituras || 0) === antes) break;
+      if (intento >= 2) return;
+    }
   } catch (e) {
     if (DB.modo !== "nube" || !(e.red || Red.esDeRed(e))) throw e;
     const copia = await Red.leerCopia();
@@ -331,10 +364,12 @@ async function cargarDatos() {
     Red.sinConexion = true;
     r = Object.keys(S.d).map((t) => copia[t] || []);
     Object.keys(S.d).forEach((t, i) => (S.d[t] = r[i]));
+    S.datosV = (S.datosV || 0) + 1;
     normalizarDatos(); Red.pintar();
     return;
   }
   Object.keys(S.d).forEach((t, i) => (S.d[t] = r[i]));
+  S.datosV = (S.datosV || 0) + 1;
   normalizarDatos();
   Red.sinConexion = false; Red.guardarCopia(new Date().toISOString()); Red.pintar();
 }

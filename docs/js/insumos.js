@@ -46,9 +46,9 @@ const Insumos = {
   },
   detalle(p) {
     const st = stockProductos()[p.id] || { entra: 0, sale: 0, ordenes: 0 }; const hay = st.entra - st.sale;
-    const pr = preciosDetalle()[p.id]; const mv = Insumos.movimientos(p).reverse();
+    const pr = preciosDetalle()[p.id], pc = preciosCampanaDetalle(S.campana)[p.id]; const mv = Insumos.movimientos(p).reverse();
     modal(`<div class="row" style="justify-content:space-between"><h4>${esc(p.nombre)}</h4><span class="small muted">${esc(p.tipo || "")}${p.principio_activo ? " · " + esc(p.principio_activo) : ""} ${esc(p.concentracion || "")}</span></div>
-      <div class="stats"><div><span>En el galpón</span><b class="num">${fmt(hay, 1)} ${esc(p.unidad)}</b></div><div><span>Precio vigente</span><b class="num">${pr ? `US$ ${fmt(pr.usd, 2)}` : "—"}</b>${pr ? `<div class="small muted">${esc(pr.origen)}${pr.fecha ? " · " + fechaAR(pr.fecha) : ""}</div>` : ""}</div><div><span>En órdenes abiertas</span><b class="num">${fmt(st.ordenes, 1)} ${esc(p.unidad)}</b></div></div>
+      <div class="stats"><div><span>En el galpón</span><b class="num">${fmt(hay, 1)} ${esc(p.unidad)}</b></div><div><span>Último precio</span><b class="num">${pr ? `US$ ${fmt(pr.usd, 2)}` : "—"}</b>${pr ? `<div class="small muted">${esc(pr.origen)}${pr.fecha ? " · " + fechaAR(pr.fecha) : ""}</div>` : ""}</div><div><span>Costo en las labores ${esc(S.campana)}</span><b class="num">${pc ? `US$ ${fmt(pc.usd, 2)}` : "—"}</b>${pc ? `<div class="small muted">${esc(pc.origen)}</div>` : ""}</div><div><span>En órdenes abiertas</span><b class="num">${fmt(st.ordenes, 1)} ${esc(p.unidad)}</b></div></div>
       ${hay < -1e-9 ? `<div class="aviso">El stock da negativo: se usó más de lo que ingresó. Falta cargar algún remito o hacer un ajuste de inventario.</div>` : ""}
       ${(p.alias || []).length ? `<div class="small"><span class="lbl">También figura como</span> ${(p.alias || []).map((a) => `<span class="chip">${esc(a.texto ?? a)}</span>`).join(" ")}</div>` : ""}
       <h2>Movimientos</h2>${(() => { const m = iniciosStock(); const i = m.por[p.id] || m.glob; return i ? `<div class="small muted" style="margin-top:-6px">Desde el inventario inicial del ${fechaAR(i.fecha)}. Lo cargado antes no mueve el stock.</div>` : ""; })()}

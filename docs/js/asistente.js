@@ -83,13 +83,12 @@ const AsisHerr = {
     const camp = campana === "todas" ? null : campana || (desde || hasta ? null : S.campana);
     const prods = producto ? buscarProductos(producto) : null; if (producto && !prods.length) return noEncontrado("insumo", producto, S.d.productos.map((p) => p.nombre));
     const lts = lote ? buscarLotes(lote) : null; if (lote && !lts.length) return noEncontrado("lote", lote, S.d.lotes.map((l) => l.nombre));
-    const precios = preciosProductos();
     const ls = S.d.labores.filter((l) => (!camp || l.campana === camp) && enRango(l.fecha, desde, hasta) && (!lts || lts.some((x) => x.id === l.lote_id)) && (!labor || coincideTokens(nombreLabor(l) + " " + (l.tipo || ""), labor))
       && (!contratista || coincideTokens(l.contratista || proveedorDe(l.contratista_id)?.nombre || "", contratista)) && (!prods || (l.insumos || []).some((i) => prods.some((p) => p.id === i.producto_id))))
       .sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
     let cl = 0, ci = 0, sinPrecio = 0; const porLab = {}, porCont = {};
     const filas = ls.map((l) => {
-      const c = costoLabor(l, precios); cl += c.labor || 0; ci += c.insumosUSD || 0; if (c.labor == null) sinPrecio++;
+      const c = costoLabor(l); cl += c.labor || 0; ci += c.insumosUSD || 0; if (c.labor == null) sinPrecio++;
       const ha = Number(l.superficie_ha) || 0; const nl = nombreLabor(l); const ct = l.contratista || proveedorDe(l.contratista_id)?.nombre || "Sin contratista";
       (porLab[nl] ??= { ha: 0, veces: 0 }); porLab[nl].ha += ha; porLab[nl].veces++;
       (porCont[ct] ??= { ha: 0, labores: 0 }); porCont[ct].ha += ha; porCont[ct].labores++;
@@ -179,6 +178,7 @@ Asis.sistema = () => `Sos el asistente del programa de gestión agrícola de Flo
 - Si un nombre no aparece, la herramienta te sugiere parecidos: usá el que corresponda o preguntá.
 - Si la pregunta es ambigua (por ejemplo, órdenes abiertas o todas, campaña), tomá lo más razonable y aclaralo en una línea.
 - "Fumigar", "pulverizar" o "aplicar" son labores de pulverización. Órdenes abiertas = pendientes o en curso. Las cantidades de órdenes y labores ya están calculadas (dosis × hectáreas).
+- Los insumos de las labores se valorizan al precio promedio de lo facturado en la campaña (si no hay facturas de esa campaña, al último precio facturado o al de referencia). El stock del galpón se valoriza al último precio.
 - Respondé en español rioplatense, breve y directo: primero la respuesta con el número en **negrita**, después el detalle justo (por ejemplo, la lista de órdenes o lotes). Usá viñetas para listas y una tabla chica solo si ayuda. Hectáreas con un decimal; montos en US$.
 Hoy es ${hoy()}. La campaña actual es ${S.campana} (de julio a junio). Los sectores del campo son Santa Clara Sur, Santa Clara Norte y Flores Chicas.`;
 
